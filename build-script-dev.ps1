@@ -9,7 +9,7 @@ $frameworkWin = "net9.0-windows10.0.19041.0"
 $appName = "Voizy-Dev"
 $appId = "Voizy-Dev"
 $exeName = "Voizy-Dev-Setup.exe"
-$appVersion = 11
+$appVersion = 12
 
 # ============================================================================
 
@@ -159,30 +159,19 @@ try {
 
     # Create GitHub release
     Write-Host "Creating GitHub release..." -ForegroundColor Cyan
-    $releaseBody = @"
-Automated release for Voizy Dev
-
-**Version:** 1.0.$appVersion
-**Build:** Windows (Framework-dependent)
-**Package:** Velopack installer
-
-## Installation
-1. Download the installer from the Assets section below
-2. Run the installer executable
-3. Follow the installation wizard
-
-## Requirements
-- Windows 10/11
-- .NET 9.0 runtime
-"@
 
     # Create release with files
     Write-Host "Uploading release files..." -ForegroundColor Cyan
+
+    # Get all files in the Releases directory for upload
+    $releaseFiles = Get-ChildItem ".\Releases" -File | ForEach-Object { $_.FullName }
+    Write-Host "Files to upload:" -ForegroundColor Cyan
+    $releaseFiles | ForEach-Object { Write-Host "  $_" -ForegroundColor Gray }
+
     $releaseOutput = & gh release create $tagName `
         --repo $repoName `
         --title "$releaseTitle" `
-        --notes "$releaseBody" `
-        "$($installerFile.FullName)" 2>&1
+        $releaseFiles 2>&1
 
     if ($LASTEXITCODE -ne 0) {
         # Check if it's an authentication issue
@@ -216,6 +205,7 @@ Write-Host "• Creates Start Menu shortcuts"
 Write-Host "• Adds uninstall entry in Windows Settings"
 Write-Host "• Auto-updates support (for future releases)"
 Write-Host "• Works on any Windows 10/11 machine (requires .NET 9.0)"
+
 
 
 
