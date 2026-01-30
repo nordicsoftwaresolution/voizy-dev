@@ -1,0 +1,178 @@
+@page "/saved-meetings-unique"
+@using maui_blazor_template.Services
+@using maui_blazor_template.Services.MeetingRecordingServices
+@using maui_blazor_template.Services.MeetingRecordingServices.Database
+@using System.Globalization
+@inject MeetingSelect MeetingSelect
+@inject DocumentDownload DocumentDownload
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+
+<section class="page-wrapper">
+
+    @if (_isLoading)
+    {
+        <div class="loading-message">Hämtar mötesdata…</div>
+    }
+    else if (_errorMessage != null)
+    {
+        <div class="error-message">@_errorMessage</div>
+    }
+    else if (_meeting != null)
+    {
+        <div class="call-information-card">
+
+            <div class="call-information-headline-element">
+               <h3>Information</h3>
+            </div>
+            <div class="call-information-content">
+                <div class="info-grid">
+                    <article class="info-card">
+                        <div class="info-text">
+                            <span class="small-headline">Titel</span>
+                            <span class="text-small-black">@_meeting.Title</span>
+                        </div>
+                    </article>
+                    <article class="info-card">
+                        <div class="info-text">
+                            <span class="small-headline">Ansvarig</span>
+                            <span class="text-small-black">@_meeting.CallHandler</span>
+                        </div>
+                    </article>
+                    <article class="info-card">
+                        <div class="info-text">
+                            <span class="small-headline">Möteslängd</span>
+                            <span class="text-small-black">@_meeting.Duration</span>
+                        </div>
+                    </article>
+                    <article class="info-card">
+                        <div class="info-text">
+                            <span class="small-headline">Datum och tid</span>
+                            <span class="text-small-black">@_meeting.DateTime</span>
+                        </div>
+                    </article>
+                </div>
+            </div>
+        </div>
+
+        <div class="call-summary-card">
+            <div class="summary-card-row summary-card-header">
+                <div class="summary-card-title">
+                    <h3>Mötesanteckningar</h3>
+                </div>
+                <button class="summary-card-download" @onclick="DownloadMeetingNotesAsync">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-download-icon lucide-download">
+                        <path d="M12 15V3"/>
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <path d="m7 10 5 5 5-5"/>
+                    </svg>
+                    Ladda ner anteckning
+                </button>
+            </div>
+            <div class="summary-card-row">
+                <div class="summary-card-body">
+                    <section class="meeting-section" data-section="summary">
+                        <h4>Sammanfattning</h4>
+                        <div class="meeting-content">@_meeting.Summary</div>
+                    </section>
+
+                    <section class="meeting-section" data-section="discussion-points">
+                        <h4>Diskussionspunkter</h4>
+                        <div class="meeting-content">@_meeting.DiscussionPoints</div>
+                    </section>
+
+                    <section class="meeting-section" data-section="actions-decisions">
+                        <h4>Beslut/Actions</h4>
+                        <div class="meeting-content">@_meeting.ActionsDecisions</div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    }
+</section>
+
+<script>
+    window.downloadFile = (filename, base64Data, mimeType) => {
+        const link = document.createElement('a');
+        link.href = `data:${mimeType};base64,${base64Data}`;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    };
+</script>
+
+@code {
+    private MeetingDetail? _meeting;
+    private bool _isLoading = true;
+    private string? _errorMessage;
+
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public string? Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrEmpty(Id))
+        {
+            _errorMessage = "Inget ID angivet för mötet.";
+            _isLoading = false;
+            return;
+        }
+
+        try
+        {
+            _meeting = await MeetingSelect.GetByIdAsync(Id);
+            if (_meeting == null)
+            {
+                _errorMessage = $"Kunde inte hitta möte med ID: {Id}";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Ett fel uppstod när mötet skulle hämtas: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task DownloadMeetingNotesAsync()
+    {
+        if (_meeting == null)
+            return;
+
+        try
+        {
+            // Generate the Word document
+            var documentBytes = await DocumentDownload.GenerateMeetingNotesDocumentAsync(_meeting);
+
+            // Create filename with meeting created_at date (date only)
+            var createdAtDate = _meeting.DateTime;
+            if (DateTime.TryParseExact(_meeting.DateTime, "yyyy-MM-dd HH:mm", CultureInfo.GetCultureInfo("sv-SE"),
+                    DateTimeStyles.None, out var parsedDate))
+            {
+                createdAtDate = parsedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            }
+            else if (DateTime.TryParse(_meeting.DateTime, out var parsedFallback))
+            {
+                createdAtDate = parsedFallback.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            }
+
+            var filename = $"Mötesanteckningar {createdAtDate}.docx";
+
+            // Convert to base64 for download
+            var base64Data = Convert.ToBase64String(documentBytes);
+
+            // Use JavaScript to trigger download
+            await JSRuntime.InvokeVoidAsync("downloadFile", filename, base64Data, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        }
+        catch (Exception ex)
+        {
+            // Handle error (could show a message to user)
+            Console.WriteLine($"Error downloading document: {ex.Message}");
+        }
+    }
+}

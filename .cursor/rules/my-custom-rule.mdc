@@ -1,0 +1,25 @@
+---
+alwaysApply: true
+---
+# Overview
+
+- CSS must be defined in component-scoped files located alongside the component, e.g. Components/Pages/Example.razor → Components/Pages/Example.razor.css. Never use inline styles unless explicitly instructed.
+
+- Always place code in the correct file based on its purpose and filename to keep the project structure clean.
+
+- This MAUI project should only be build for windows platform.
+
+- Always follow industry best practices and senior-level development standards. Avoid shortcuts. If a decision is uncertain or problematic, explain the reasoning clearly.
+
+-Prefer reusing existing code and patterns whenever possible to maintain a professional, scalable codebase and avoid unnecessary project growth. Only create new code if reuse is not suitable or if explicitly instructed to write in a specific file.
+
+- When inpmementing any border use.
+    --global-border: 
+    --global-border-radius: 
+
+- Logging rules
+Keep INFO logs very clean to make the pipeline easy to follow.
+Use INFO only for:
+Start <file/function name>
+Done <file/function name>
+Use WARN and ERROR freely, as long as they print only when there is a real problem that prevents the app from working as intended.

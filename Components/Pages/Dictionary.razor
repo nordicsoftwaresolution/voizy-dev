@@ -1,0 +1,203 @@
+@page "/dictionary"
+@using maui_blazor_template.Services
+@inject DictionaryReadJson DictionaryReadJson
+@inject DictionaryInsertJson DictionaryInsertJson
+@inject DictionaryDeleteJson DictionaryDeleteJson
+
+<div class="dictionary-page">
+    <div class="dictionary-header">
+        <h2>Ordbok</h2>
+        <button class="dictionary-add-button" @onclick="OpenModal">Lägg till nytt ord</button>
+    </div>
+
+    <div class="dictionary-toolbar">
+        <div class="dictionary-tabs">
+            <button class="dictionary-tab active" aria-current="page">Alla</button>
+            <button class="dictionary-tab">Dela med team</button>
+
+        </div>
+        <div class="dictionary-actions" aria-hidden="true">
+            <span class="dictionary-icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-refresh-cw-icon lucide-refresh-cw"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></span>
+            <span class="dictionary-icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search-icon lucide-search"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg></span>
+        </div>
+    </div>
+
+    <section class="dictionary-hero">
+        <button class="dictionary-dismiss" aria-label="Stäng tipsruta">&times;</button>
+        <p class="dictionary-hero-title">Skräddarsy din upplevelse</p>
+        <p class="dictionary-hero-text">
+            Visa ord kan vara svåra att fånga med korrekt stavning men med Voizy Go kan du lägga till egna ord och namn. Tryck på <strong>"lägg till nytt ord"</strong> för att börja.
+
+        </p>
+
+        <button class="dictionary-hero-button" @onclick="OpenModal">Lägg till nytt ord</button>
+    </section>
+
+    <div class="dictionary-list">
+        @if (_rows is null)
+        {
+            <div class="dictionary-row">
+                <span class="dictionary-term">Laddar…</span>
+                <span class="dictionary-meaning">Hämtar ordboken från databasen</span>
+            </div>
+        }
+        else if (_rows.Count == 0)
+        {
+            <div class="dictionary-row">
+                <span class="dictionary-term">Ingen data ännu</span>
+                <span class="dictionary-meaning">Lägg till ett första ord för teamet</span>
+            </div>
+        }
+        else
+        {
+            @foreach (var row in _rows)
+            {
+                <div class="dictionary-row">
+                    <span class="dictionary-row-text">@FormatValue(row.Misheard, "—") → @FormatValue(row.Correct, "—")</span>
+                    <button type="button"
+                            class="dictionary-delete"
+                            title="Ta bort"
+                            aria-label="Ta bort"
+                            disabled="@_isDeleting"
+                            @onclick="() => DeleteRowAsync(row)">
+                        <svg class="dictionary-delete-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M3 6h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                            <path d="M8 6V4h8v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                            <path d="M6 6l1 16h10l1-16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                            <path d="M10 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                            <path d="M14 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                        </svg>
+                    </button>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@if (_isModalOpen)
+{
+    <div class="dictionary-modal-backdrop">
+        <div class="dictionary-modal">
+            <header class="dictionary-modal-header">
+                <h3>Lägg till i ordförrådet</h3>
+                <button class="dictionary-modal-close" @onclick="CloseModal" aria-label="Stäng">×</button>
+            </header>
+
+            <div class="dictionary-modal-body">
+                <div class="dictionary-input-row">
+                    <input class="dictionary-input" placeholder="Felstavning" @bind="_misheard" />
+                    <span class="dictionary-arrow">→</span>
+                    <input class="dictionary-input" placeholder="Korrekt stavning" @bind="_correct" />
+                </div>
+                @if (!string.IsNullOrWhiteSpace(_formError))
+                {
+                    <p class="dictionary-error">@_formError</p>
+                }
+            </div>
+
+            <footer class="dictionary-modal-actions">
+                <button class="dictionary-cancel-button" @onclick="CloseModal">Avbryt</button>
+                <button class="dictionary-primary-button" @onclick="AddWordAsync" disabled="@_isSaving">
+                    @(_isSaving ? "Sparar…" : "Lägg till ord")
+                </button>
+            </footer>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<DictionaryRow>? _rows;
+    private bool _isModalOpen;
+    private bool _isSaving;
+    private bool _isDeleting;
+    private string _misheard = string.Empty;
+    private string _correct = string.Empty;
+    private string _formError = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _rows = await DictionaryReadJson.GetAsync().ConfigureAwait(false);
+    }
+
+    private void OpenModal()
+    {
+        _formError = string.Empty;
+        _isModalOpen = true;
+    }
+
+    private void CloseModal()
+    {
+        _isModalOpen = false;
+        _isSaving = false;
+        _formError = string.Empty;
+        _misheard = string.Empty;
+        _correct = string.Empty;
+    }
+
+    private async Task AddWordAsync()
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        var misheard = _misheard.Trim();
+        var correct = _correct.Trim();
+
+        if (string.IsNullOrWhiteSpace(misheard) || string.IsNullOrWhiteSpace(correct))
+        {
+            _formError = "Fyll i både felstavning och korrekt stavning.";
+            return;
+        }
+
+        _isSaving = true;
+        _formError = string.Empty;
+
+        var ok = await DictionaryInsertJson.AddOrUpdateAsync(misheard, correct).ConfigureAwait(false);
+        if (!ok)
+        {
+            _formError = "Kunde inte spara ordet. Försök igen.";
+            _isSaving = false;
+            return;
+        }
+
+        _rows = await DictionaryReadJson.GetAsync().ConfigureAwait(false);
+        _isSaving = false;
+        _isModalOpen = false;
+        _misheard = string.Empty;
+        _correct = string.Empty;
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task DeleteRowAsync(DictionaryRow row)
+    {
+        if (_rows is null || _isDeleting)
+        {
+            return;
+        }
+
+        _isDeleting = true;
+        try
+        {
+            var ok = await DictionaryDeleteJson.DeleteAsync(row.Misheard).ConfigureAwait(false);
+            if (!ok)
+            {
+                _formError = "Kunde inte ta bort ordet. Försök igen.";
+                return;
+            }
+
+            _rows = _rows.Where(x => x.Id != row.Id).ToList();
+            _formError = string.Empty;
+
+            await InvokeAsync(StateHasChanged);
+        }
+        finally
+        {
+            _isDeleting = false;
+        }
+    }
+
+    private static string FormatValue(string value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value;
+}

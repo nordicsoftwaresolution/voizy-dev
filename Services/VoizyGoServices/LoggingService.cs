@@ -1,0 +1,271 @@
+using Serilog;
+using Serilog.Events;
+using Serilog.Core;
+using System.IO;
+using System.Linq;
+using System;
+using Microsoft.Maui.Storage;
+using System.Net.Http;
+using System.Text.Json;
+using System.Net.Http.Headers;
+using System.Threading;
+using System.Threading.Tasks;
+using Supabase.Gotrue;
+using System.IdentityModel.Tokens.Jwt;
+
+namespace maui_blazor_template.Services;
+
+public class DateEnricher : ILogEventEnricher
+{
+    public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)
+    {
+        var formattedDate = DateTime.Now.ToString("dd-MM-yyyy");
+        logEvent.AddPropertyIfAbsent(propertyFactory.CreateProperty("LogDate", formattedDate));
+    }
+}
+
+public sealed class SupabaseLogUploadSink : ILogEventSink
+{
+    private const string SupabaseUrl = "https://lnhuysuwswvfjbyyfcmi.supabase.co";
+    private const string SupabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxuaHV5c3V3c3d2ZmpieXlmY21pIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2NTUzNTgzMSwiZXhwIjoyMDgxMTExODMxfQ.4kk77aMEOx0TcSVXzIvqHYCKEj5rW9Ds3UlNYAk_QKQ";
+    private const string SupabaseSessionKey = "supabase_session";
+    private const string SupabaseBucketName = "voizy-logs";
+
+    private static readonly HttpClient HttpClient = new();
+    private static readonly SemaphoreSlim UploadGate = new(1, 1);
+    private static DateTime _lastUploadUtc = DateTime.MinValue;
+    private static readonly TimeSpan MinUploadInterval = TimeSpan.FromMinutes(1);
+    private static ProfileData? _profileData;
+
+    private readonly string _logDirectory;
+    private readonly string _safeAppTitle;
+    private readonly string _buildType;
+
+    public SupabaseLogUploadSink(string logDirectory, string safeAppTitle, string buildType)
+    {
+        _logDirectory = logDirectory;
+        _safeAppTitle = safeAppTitle;
+        _buildType = buildType;
+    }
+
+    public static void SetProfileData(ProfileData profileData)
+    {
+        _profileData = profileData;
+    }
+
+    public void Emit(LogEvent logEvent)
+    {
+        if (logEvent.Properties.ContainsKey("SupabaseLogUpload"))
+        {
+            return;
+        }
+
+        if (logEvent.Level < LogEventLevel.Warning)
+        {
+            return;
+        }
+
+        _ = Task.Run(UploadCurrentLogFileAsync);
+    }
+
+    private async Task UploadCurrentLogFileAsync()
+    {
+        if (DateTime.UtcNow - _lastUploadUtc < MinUploadInterval)
+        {
+            return;
+        }
+
+        if (!await UploadGate.WaitAsync(0).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        try
+        {
+            _lastUploadUtc = DateTime.UtcNow;
+
+            var logDate = DateTime.Now.ToString("dd-MM-yyyy");
+            var logFilePath = Path.Combine(_logDirectory, $"{_safeAppTitle}-{_buildType}-{logDate}.txt");
+
+            if (!File.Exists(logFilePath))
+            {
+                InternalLogger.Warning("Supabase log upload skipped - log file not found: {LogFilePath}", logFilePath);
+                return;
+            }
+
+            var accessToken = SupabaseAnonKey;
+            InternalLogger.Warning("Supabase log upload using service_role key (forced service)");
+
+            var userId = _profileData?.GetUserUid() ?? "unknown";
+
+            var jwtInfo = TryReadJwtInfo(accessToken);
+
+            var userIdForFilename = userId ?? "unknown";
+            var objectPath = $"{_safeAppTitle}/{_safeAppTitle}-{_buildType}-{userIdForFilename}-{logDate}.txt";
+            var encodedObjectPath = string.Join("/", objectPath.Split('/').Select(Uri.EscapeDataString));
+            var uploadUrl = $"{SupabaseUrl}/storage/v1/object/{SupabaseBucketName}/{encodedObjectPath}";
+
+            using var fileStream = new FileStream(logFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var content = new StreamContent(fileStream);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/plain");
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, uploadUrl);
+            request.Headers.Add("apikey", SupabaseAnonKey);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            request.Headers.Add("x-upsert", "true");
+            request.Content = content;
+
+            var response = await HttpClient.SendAsync(request).ConfigureAwait(false);
+
+            var responseBody = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                InternalLogger.Error("Supabase Storage Upload failed - response: {ResponseBody}", responseBody);
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            InternalLogger.Error(ex, "Supabase log upload failed with exception");
+        }
+        finally
+        {
+            UploadGate.Release();
+        }
+    }
+
+    private static string? ExtractUserIdFromJwt(string accessToken)
+    {
+        try
+        {
+            var tokenHandler = new JwtSecurityTokenHandler();
+            var jwtToken = tokenHandler.ReadJwtToken(accessToken);
+            return jwtToken.Claims.FirstOrDefault(c => c.Type == "sub")?.Value;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static JwtInfo? TryReadJwtInfo(string accessToken)
+    {
+        try
+        {
+            var tokenHandler = new JwtSecurityTokenHandler();
+            var jwtToken = tokenHandler.ReadJwtToken(accessToken);
+            var role = jwtToken.Claims.FirstOrDefault(c => c.Type == "role")?.Value;
+            var userId = jwtToken.Claims.FirstOrDefault(c => c.Type == "sub")?.Value;
+            DateTimeOffset? expiresAtUtc = null;
+            if (jwtToken.Payload.Expiration.HasValue)
+            {
+                expiresAtUtc = DateTimeOffset.FromUnixTimeSeconds(jwtToken.Payload.Expiration.Value);
+            }
+
+            return new JwtInfo(userId, role, expiresAtUtc);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private sealed class JwtInfo
+    {
+        public JwtInfo(string? userId, string? role, DateTimeOffset? expiresAtUtc)
+        {
+            UserId = userId;
+            Role = role;
+            ExpiresAtUtc = expiresAtUtc;
+        }
+
+        public string? UserId { get; }
+        public string? Role { get; }
+        public DateTimeOffset? ExpiresAtUtc { get; }
+    }
+
+    private static ILogger InternalLogger => Log.ForContext("SupabaseLogUpload", true);
+}
+
+public static class LoggingService
+{
+    private static string GetLogDirectory(string appTitle)
+    {
+#if DEBUG
+        return @"C:\Users\Vilhe\1. Development\3. Logs";
+#else
+        // Use a dynamic app-specific directory in AppData\Local
+        var safeAppName = GetSafeAppName(appTitle);
+        var appDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), safeAppName, "Logs");
+        return appDataPath;
+#endif
+    }
+
+    public static void ConfigureLogging(string appTitle)
+    {
+        try
+        {
+            var logDirectory = GetLogDirectory(appTitle);
+            // Ensure log directory exists
+            Directory.CreateDirectory(logDirectory);
+            var safeAppTitle = GetSafeFileName(appTitle);
+
+#if DEBUG
+            var buildType = "debug";
+#else
+            var buildType = "production";
+#endif
+
+            // Configure Serilog with custom date formatting
+            Log.Logger = new LoggerConfiguration()
+                .MinimumLevel.Information()
+                .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+                .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+                .Enrich.FromLogContext()
+                .Enrich.With(new DateEnricher())
+                .WriteTo.Map("LogDate", (date, wt) => wt.File(
+                    path: Path.Combine(logDirectory, $"{safeAppTitle}-{buildType}-{date}.txt"),
+                    retainedFileCountLimit: 30,
+                    outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} {Level:u3}] {Message:lj}{NewLine}{Exception}"),
+                    sinkMapCountLimit: 30)
+                .WriteTo.Sink(new SupabaseLogUploadSink(logDirectory, safeAppTitle, buildType))
+                .CreateLogger();
+
+
+        }
+        catch (Exception ex)
+        {
+            // Fallback to basic logger if file logging fails
+            Log.Logger = new LoggerConfiguration()
+                .MinimumLevel.Information()
+                .CreateLogger();
+
+            Log.Error(ex, "Failed to configure file logging, using basic logger");
+        }
+    }
+
+    public static void SetProfileData(ProfileData profileData)
+    {
+        SupabaseLogUploadSink.SetProfileData(profileData);
+    }
+
+    public static void Shutdown()
+    {
+        Log.CloseAndFlush();
+    }
+
+    private static string GetSafeAppName(string appTitle)
+    {
+        // Convert app title to a directory-safe name format like "com.voizy.go.test"
+        var normalized = appTitle.ToLower().Replace(" ", ".");
+        // Add test suffix for test builds, or you can modify this logic as needed
+        return $"com.{normalized}.test";
+    }
+
+    private static string GetSafeFileName(string name)
+    {
+        var invalidChars = Path.GetInvalidFileNameChars();
+        var sanitized = new string(name.Select(ch => invalidChars.Contains(ch) ? '_' : ch).ToArray());
+        return string.IsNullOrWhiteSpace(sanitized) ? "app" : sanitized;
+    }
+}

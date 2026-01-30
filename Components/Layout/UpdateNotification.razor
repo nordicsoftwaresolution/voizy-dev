@@ -1,0 +1,74 @@
+@using Microsoft.AspNetCore.Components
+@using maui_blazor_template.Services
+@implements IDisposable
+
+@if (_showNotification)
+{
+    <div class="update-notification">
+        <button class="close-button" @onclick="OnCloseClick">
+            <img src="/AppIcon/x.svg" alt="Close" class="close-icon" />
+        </button>
+        <div class="notification-content">
+            <span class="notification-text">Ny uppdatering tillgänglig</span>
+            <button class="update-button" @onclick="OnUpdateClick" disabled="@_isUpdating">
+                @(_isUpdating ? "Startar..." : "Uppdatera Nu")
+            </button>
+        </div>
+    </div>
+}
+else
+{
+    @* Hidden but still rendered for debugging *@
+    <div style="display: none;">Notification hidden (_showNotification: @_showNotification)</div>
+}
+
+@code {
+    [Inject] private UpdateService UpdateService { get; set; } = null!;
+
+    private bool _showNotification;
+    private bool _isUpdating;
+
+    protected override void OnInitialized()
+    {
+        UpdateService.SubscribeToUpdates(OnUpdateAvailable);
+    }
+
+    private void OnUpdateAvailable(UpdateInfo updateInfo)
+    {
+        // Add 4-second delay before showing notification
+        Task.Delay(4000).ContinueWith(_ =>
+        {
+            _showNotification = true;
+            InvokeAsync(StateHasChanged);
+        });
+    }
+
+    private async Task OnUpdateClick()
+    {
+        if (_isUpdating) return;
+
+        _isUpdating = true;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            await UpdateService.LaunchAppInstallerAsync();
+            _showNotification = false;
+        }
+        finally
+        {
+            _isUpdating = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void OnCloseClick()
+    {
+        _showNotification = false;
+    }
+
+    public void Dispose()
+    {
+        UpdateService.UnsubscribeFromUpdates(OnUpdateAvailable);
+    }
+}

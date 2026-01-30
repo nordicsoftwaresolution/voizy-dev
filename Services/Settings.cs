@@ -1,0 +1,17 @@
+namespace maui_blazor_template.Services;
+
+public sealed class Settings
+{
+
+	public string PreferredCorrectionService { get; set; } = "Grok-KimiK2-0905-1T-256k-TranscriptionCorrection.cs";
+
+	public string RecordingSaveMode { get; set; } = "save";
+
+#if DEBUG
+
+	public string DebugAccessToken { get; set; } = "eyJhbGciOiJIUzI1NiIsImtpZCI6Imlwb3lDVEJSTWpHQzc0Qm8iLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJodHRwczovL2xuaHV5c3V3c3d2ZmpieXlmY21pLnN1cGFiYXNlLmNvL2F1dGgvdjEiLCJzdWIiOiJlN2MzNzUwMS1jMzU4LTQ1MWMtYWMxYy1mYmVjNjkyMDY3MWYiLCJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY5NzgyNDg1LCJpYXQiOjE3Njk3Nzg4ODUsImVtYWlsIjoidmlsaGVsbS5wZXR0ZXJzc29uQG91dGxvb2suY29tIiwicGhvbmUiOiIiLCJhcHBfbWV0YWRhdGEiOnsicHJvdmlkZXIiOiJlbWFpbCIsInByb3ZpZGVycyI6WyJlbWFpbCJdfSwidXNlcl9tZXRhZGF0YSI6eyJlbWFpbF92ZXJpZmllZCI6dHJ1ZX0sInJvbGUiOiJhdXRoZW50aWNhdGVkIiwiYWFsIjoiYWFsMSIsImFtciI6W3sibWV0aG9kIjoib3RwIiwidGltZXN0YW1wIjoxNzY5Nzc4ODg1fV0sInNlc3Npb25faWQiOiI2YTcyNDU4Ny0xZTczLTQ5ZTktYTFhZi0wZGI2ZmY3MzAzYTMiLCJpc19hbm9ueW1vdXMiOmZhbHNlfQ.EweCZ16XRG7_uvbU195OVKzF4UaspYSgEs-kT038b_U";
+
+	public string DebugRefreshToken { get; set; } = "gxyw5cm4f24p";
+	
+#endif
+}

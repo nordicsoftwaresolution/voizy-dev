@@ -1,0 +1,432 @@
+@page "/saved-recordings-unique"
+@using maui_blazor_template.Services
+@inject RecordingCallsSelect RecordingCallsSelect
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+@inject RecordingCallsUpdate RecordingCallsUpdate
+
+<section class="page-wrapper">
+
+    @if (_isLoading)
+    {
+        <div class="loading-message">Hämtar inspelningsdata…</div>
+    }
+    else if (_errorMessage != null)
+    {
+        <div class="error-message">@_errorMessage</div>
+    }
+    else if (_recording != null)
+    {
+        <div class="call-information-card">
+
+            <div class="call-information-headline-element">
+               <h3>Information</h3>
+            </div>
+            <div class="call-information-content">
+                <div class="info-grid">
+                    <article class="info-card">
+                        <div class="info-text">
+                            <span class="small-headline">Titel</span>
+                            <span class="text-small-black">@_recording.Title</span>
+                        </div>
+                    </article>
+                    <article class="info-card">
+                        <div class="info-text">
+                            <span class="small-headline">Ansvarig</span>
+                            <span class="text-small-black">@_recording.CallHandler</span>
+                        </div>
+                    </article>
+                    <article class="info-card">
+                        <div class="info-text">
+                            <span class="small-headline">Telefonbesökslängd</span>
+                            <span class="text-small-black">@_recording.Duration</span>
+                        </div>
+                    </article>
+                    <article class="info-card">
+                        <div class="info-text">
+                            <span class="small-headline">Datum och tid</span>
+                            <span class="text-small-black">@_recording.DateTime</span>
+                        </div>
+                    </article>
+                </div>
+            </div>
+        </div>
+
+    <div class="call-summary-card">
+        <div class="summary-card-row summary-card-header">
+            <div class="summary-card-title">
+                <h3>Sammanfattning</h3>
+            </div>
+          
+        </div>
+        <div class="summary-card-row">
+            <div class="small-headline summary-card-label">Kontaktorsak</div>
+            <div class="summary-card-body text-small-black"
+                 @onclick="() => BeginEdit(FieldKey.ContactCause)">
+                @if (_isEditingContactCause)
+                {
+                    <textarea class="editable-textarea"
+                              @bind-value="_editableContactCause"
+                              @bind-value:event="oninput"
+                              @onblur="() => OnFieldBlur(FieldKey.ContactCause)"
+                              @ref="_contactCauseTextArea">
+                    </textarea>
+                }
+                else
+                {
+                    <div class="editable-display">@_recording.ContactCause</div>
+                }
+            </div>
+            <button class="summary-card-copy" @onclick="(() => CopyToClipboard(_recording.ContactCause, ToggleContactCauseCopied))">
+                @if (_contactCauseCopied)
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy-check-icon lucide-copy-check"><path d="m12 15 2 2 4-4"/><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    @("Kopierad")
+                }
+                else
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy-icon lucide-copy"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    @("Kopiera")
+                }
+            </button>
+        </div>
+        <div class="summary-card-row">
+            <div class="small-headline summary-card-label">Aktuellt Hälsoproblem</div>
+            <div class="summary-card-body text-small-black"
+                 @onclick="() => BeginEdit(FieldKey.PatientSymptoms)">
+                @if (_isEditingPatientSymptoms)
+                {
+                    <textarea class="editable-textarea"
+                              @bind-value="_editablePatientSymptoms"
+                              @bind-value:event="oninput"
+                              @onblur="() => OnFieldBlur(FieldKey.PatientSymptoms)"
+                              @ref="_patientSymptomsTextArea">
+                    </textarea>
+                }
+                else
+                {
+                    <div class="editable-display">@_recording.PatientSymptoms</div>
+                }
+            </div>
+            <button class="summary-card-copy" @onclick="(() => CopyToClipboard(_recording.PatientSymptoms, TogglePatientSymptomsCopied))">
+                @if (_patientSymptomsCopied)
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy-check-icon lucide-copy-check"><path d="m12 15 2 2 4-4"/><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    @("Kopierad")
+                }
+                else
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy-icon lucide-copy"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    @("Kopiera")
+                }
+            </button>
+        </div>
+        <div class="summary-card-row">
+            <div class="small-headline summary-card-label">Planering</div>
+            <div class="summary-card-body text-small-black"
+                 @onclick="() => BeginEdit(FieldKey.PatientPlan)">
+                @if (_isEditingPatientPlan)
+                {
+                    <textarea class="editable-textarea"
+                              @bind-value="_editablePatientPlan"
+                              @bind-value:event="oninput"
+                              @onblur="() => OnFieldBlur(FieldKey.PatientPlan)"
+                              @ref="_patientPlanTextArea">
+                    </textarea>
+                }
+                else
+                {
+                    <div class="editable-display">@_recording.PatientPlan</div>
+                }
+            </div>
+            <button class="summary-card-copy" @onclick="(() => CopyToClipboard(_recording.PatientPlan, TogglePatientPlanCopied))">
+                @if (_patientPlanCopied)
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy-check-icon lucide-copy-check"><path d="m12 15 2 2 4-4"/><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    @("Kopierad")
+                }
+                else
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy-icon lucide-copy"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    @("Kopiera")
+                }
+            </button>
+        </div>
+    </div>
+
+    <div class="call-transcript-card">
+        <div class="summary-card-row summary-card-header">
+            <div class="summary-card-title">
+                <h3>Transkribering Samtal</h3>
+            </div>
+        </div>
+        <div class="transcript-card-row">
+            <div class="small-headline transcript-card-label">Transkribering</div>
+            <div class="transcript-card-body text-small-black"
+                 @onclick="() => BeginEdit(FieldKey.RawTranscription)">
+                @if (_isEditingTranscription)
+                {
+                    <textarea class="editable-textarea transcript-edit"
+                              @bind-value="_editableTranscription"
+                              @bind-value:event="oninput"
+                              @onblur="() => OnFieldBlur(FieldKey.RawTranscription)"
+                              @ref="_transcriptionTextArea">
+                    </textarea>
+                }
+                else
+                {
+                    <div class="editable-display">@_recording.RawTranscription</div>
+                }
+            </div>
+            <button class="summary-card-copy" @onclick="(() => CopyToClipboard(_recording.RawTranscription, ToggleTranscriptionCopied))">
+                @if (_transcriptionCopied)
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy-check-icon lucide-copy-check"><path d="m12 15 2 2 4-4"/><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    @("Kopierad")
+                }
+                else
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy-icon lucide-copy"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    @("Kopiera")
+                }
+            </button>
+        </div>
+    </div>
+}
+</section>
+
+@code {
+    private RecordingDetail? _recording;
+    private bool _isLoading = true;
+    private string? _errorMessage;
+    private bool _isSavingField;
+
+    private bool _isEditingContactCause;
+    private bool _isEditingPatientSymptoms;
+    private bool _isEditingPatientPlan;
+    private bool _isEditingTranscription;
+
+    private string _editableContactCause = string.Empty;
+    private string _editablePatientSymptoms = string.Empty;
+    private string _editablePatientPlan = string.Empty;
+    private string _editableTranscription = string.Empty;
+
+    private bool _focusContactCause;
+    private bool _focusPatientSymptoms;
+    private bool _focusPatientPlan;
+    private bool _focusTranscription;
+
+    private ElementReference _contactCauseTextArea;
+    private ElementReference _patientSymptomsTextArea;
+    private ElementReference _patientPlanTextArea;
+    private ElementReference _transcriptionTextArea;
+
+    // Copy button states
+    private bool _contactCauseCopied = false;
+    private bool _patientSymptomsCopied = false;
+    private bool _patientPlanCopied = false;
+    private bool _transcriptionCopied = false;
+
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public string? Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrEmpty(Id))
+        {
+            _errorMessage = "Inget ID angivet för inspelningen.";
+            _isLoading = false;
+            return;
+        }
+
+        try
+        {
+            _recording = await RecordingCallsSelect.GetRecordingByIdAsync(Id);
+            if (_recording == null)
+            {
+                _errorMessage = $"Kunde inte hitta inspelning med ID: {Id}";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Ett fel uppstod när inspelningen skulle hämtas: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusContactCause)
+        {
+            _focusContactCause = false;
+            await _contactCauseTextArea.FocusAsync();
+        }
+        if (_focusPatientSymptoms)
+        {
+            _focusPatientSymptoms = false;
+            await _patientSymptomsTextArea.FocusAsync();
+        }
+        if (_focusPatientPlan)
+        {
+            _focusPatientPlan = false;
+            await _patientPlanTextArea.FocusAsync();
+        }
+        if (_focusTranscription)
+        {
+            _focusTranscription = false;
+            await _transcriptionTextArea.FocusAsync();
+        }
+
+        await base.OnAfterRenderAsync(firstRender);
+    }
+
+    private void BeginEdit(FieldKey field)
+    {
+        if (_recording is null || _isSavingField)
+        {
+            return;
+        }
+
+        switch (field)
+        {
+            case FieldKey.ContactCause when !_isEditingContactCause:
+                _editableContactCause = _recording.ContactCause;
+                _isEditingContactCause = true;
+                _focusContactCause = true;
+                break;
+            case FieldKey.PatientSymptoms when !_isEditingPatientSymptoms:
+                _editablePatientSymptoms = _recording.PatientSymptoms;
+                _isEditingPatientSymptoms = true;
+                _focusPatientSymptoms = true;
+                break;
+            case FieldKey.PatientPlan when !_isEditingPatientPlan:
+                _editablePatientPlan = _recording.PatientPlan;
+                _isEditingPatientPlan = true;
+                _focusPatientPlan = true;
+                break;
+            case FieldKey.RawTranscription when !_isEditingTranscription:
+                _editableTranscription = _recording.RawTranscription;
+                _isEditingTranscription = true;
+                _focusTranscription = true;
+                break;
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task OnFieldBlur(FieldKey field)
+    {
+        await SaveFieldAsync(field);
+    }
+
+    private async Task SaveFieldAsync(FieldKey field)
+    {
+        if (_recording is null)
+        {
+            return;
+        }
+
+        var (newValue, currentValue) = field switch
+        {
+            FieldKey.ContactCause => (_editableContactCause, _recording.ContactCause),
+            FieldKey.PatientSymptoms => (_editablePatientSymptoms, _recording.PatientSymptoms),
+            FieldKey.PatientPlan => (_editablePatientPlan, _recording.PatientPlan),
+            FieldKey.RawTranscription => (_editableTranscription, _recording.RawTranscription),
+            _ => (string.Empty, string.Empty)
+        };
+
+        if (string.Equals(newValue, currentValue, StringComparison.Ordinal))
+        {
+            EndEdit(field);
+            return;
+        }
+
+        _isSavingField = true;
+        _errorMessage = null;
+
+        var success = await RecordingCallsUpdate.UpdateRecordingFieldsAsync(
+            id: _recording.Id,
+            contactCause: field == FieldKey.ContactCause ? newValue : null,
+            patientSymptoms: field == FieldKey.PatientSymptoms ? newValue : null,
+            patientPlan: field == FieldKey.PatientPlan ? newValue : null,
+            rawTranscription: field == FieldKey.RawTranscription ? newValue : null);
+
+        _isSavingField = false;
+
+        if (!success)
+        {
+            _errorMessage ??= "Kunde inte spara ändringen. Försök igen.";
+            StateHasChanged();
+            return;
+        }
+
+        _recording = field switch
+        {
+            FieldKey.ContactCause => _recording with { ContactCause = newValue },
+            FieldKey.PatientSymptoms => _recording with { PatientSymptoms = newValue },
+            FieldKey.PatientPlan => _recording with { PatientPlan = newValue },
+            FieldKey.RawTranscription => _recording with { RawTranscription = newValue },
+            _ => _recording
+        };
+
+        EndEdit(field);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void EndEdit(FieldKey field)
+    {
+        switch (field)
+        {
+            case FieldKey.ContactCause:
+                _isEditingContactCause = false;
+                break;
+            case FieldKey.PatientSymptoms:
+                _isEditingPatientSymptoms = false;
+                break;
+            case FieldKey.PatientPlan:
+                _isEditingPatientPlan = false;
+                break;
+            case FieldKey.RawTranscription:
+                _isEditingTranscription = false;
+                break;
+        }
+    }
+
+    private enum FieldKey
+    {
+        ContactCause,
+        PatientSymptoms,
+        PatientPlan,
+        RawTranscription
+    }
+
+    private async Task CopyToClipboard(string text, Action setCopiedState)
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            setCopiedState();
+            await InvokeAsync(StateHasChanged);
+
+            // Reset the copied state after 3 seconds
+            await Task.Delay(3000);
+            setCopiedState();
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            // Handle clipboard error if needed
+            Console.WriteLine($"Failed to copy to clipboard: {ex.Message}");
+        }
+    }
+
+    private void ToggleContactCauseCopied() => _contactCauseCopied = !_contactCauseCopied;
+    private void TogglePatientSymptomsCopied() => _patientSymptomsCopied = !_patientSymptomsCopied;
+    private void TogglePatientPlanCopied() => _patientPlanCopied = !_patientPlanCopied;
+    private void ToggleTranscriptionCopied() => _transcriptionCopied = !_transcriptionCopied;
+}

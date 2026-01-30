@@ -1,0 +1,495 @@
+@page "/recording-home"
+@using System.Collections.ObjectModel
+@using maui_blazor_template.Services
+@using maui_blazor_template.Services.RecordingServices
+@using maui_blazor_template.Services.RecordingServices.AI
+@using maui_blazor_template.Services.MeetingRecordingServices
+@using Serilog
+@using Microsoft.Maui.Controls
+@using Microsoft.Maui.ApplicationModel
+
+@inject MicrophoneService MicrophoneService
+@inject Authentication Authentication
+@inject UserData UserData
+@inject ProfileData ProfileData
+@inject maui_blazor_template.Services.Settings AppSettings
+
+@implements IDisposable
+
+<section class="page">
+    <!-- Call Name Input -->
+    <div class="container-call-name">
+        <div class="call-name-wrapper">
+            <input type="text"
+                   placeholder="Namnge din inspelning..."
+                   class="call-name-input"
+                   @bind="conversationName" />
+            <div class="call-name-divider"></div>
+        </div>
+    </div>
+
+    <!-- PausPlay Section -->
+    <div class="pausplay-wrapper">
+        <div class="pausplay-container">
+            <h1 class="pausplay-title">
+            @if (isSaving)
+            {
+                <span>Sparar inspelning nu...</span>
+            }
+            else if (isPlaying)
+            {
+                <span>Lyssnar...</span>
+            }
+            else if (isPaused)
+            {
+                <span>Pausad</span>
+            }
+            else
+            {
+                <span>Välkommen</span>
+            }
+            </h1>
+
+            <p class="pausplay-subtitle">
+                @if (isSaving)
+                {
+                    <span>Din Inspelning sparas nu...</span>
+                }
+                else if (isPlaying)
+                {
+                    <span>Inspelning pågår...</span>
+                }
+                else if (isPaused)
+                {
+                    <span>Inspelning pausad - tryck för att fortsätta</span>
+                }
+                else
+                {
+                    <span>Tryck på starta för att börja inspelning</span>
+                }
+            </p>
+
+            <!-- Play/Pause Button -->
+            <button class="play-pause-btn" @onclick="TogglePlayPause">
+                @if (!isPlaying)
+                {
+                    <!-- Play Icon -->
+                    <svg class="play-icon" width="18" height="18" viewBox="0 0 24 24" fill="white">
+                        <polygon points="5,3 19,12 5,21" />
+                    </svg>
+                }
+                else
+                {
+                    <!-- Pause Icon -->
+                    <svg class="pause-icon" width="18" height="18" viewBox="0 0 24 24" fill="white">
+                        <rect x="6" y="4" width="4" height="16" />
+                        <rect x="14" y="4" width="4" height="16" />
+                    </svg>
+                }
+            </button>
+
+            <!-- Timer -->
+            <div class="timer-display">@FormatTime(timer)</div>
+
+            <!-- Start Button -->
+            @if (!isPlaying)
+            {
+                <button class="start-button" @onclick="TogglePlayPause">
+                    Starta
+                </button>
+            }
+        </div>
+    </div>
+
+    <!-- Call Settings Bottom Bar -->
+    <div class="call-settings-bar">
+        <!-- Template Dropdown -->
+        <select class="template-select" @onchange="OnTemplateChange">
+            @foreach (var template in templateOptions)
+            {
+                <option value="@template" selected="@(template == selectedTemplate)">@template</option>
+            }
+        </select>
+
+
+
+
+        <!-- Microphone Selection Dropdown -->
+        <div class="microphone-selection">
+            <select class="microphone-select" @bind="selectedMicrophoneId">
+                @foreach (var mic in availableMicrophones)
+                {
+                    <option value="@mic.Id">@mic.Name</option>
+                }
+            </select>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="action-button-group">
+            <button class="action-button-primary" @onclick="StopAndSaveRecording" disabled="@isSaving">
+                @if (isSaving)
+                {
+                    <div class="loading-container">
+                        <div class="spinner"></div>
+                        <span>Sparar Inspelning</span>
+                    </div>
+                }
+                else
+                {
+                    <span>Avsluta och spara inspelning</span>
+                }
+            </button>
+            <button class="action-button-delete" title="Ta bort inspelning">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Status Message -->
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div class="status-message @statusType">
+            @statusMessage
+        </div>
+    }
+</section>
+
+@code {
+    private string conversationName = "";
+    private bool isPlaying = false;
+    private bool isPaused = false;
+    private bool isSaving = false;
+    private int timer = 0;
+    private string statusMessage = "";
+    private string statusType = "";
+    private string lastRecordingTemplate = "";
+    private string selectedTemplate = "Telefonbesök";
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Disposed in Dispose method")]
+    private System.Timers.Timer? recordingTimer;
+    private List<string> templateOptions = new List<string>
+    {
+        "Telefonbesök",
+        "Besök Läkare",
+        "Besök Sjuksköterska",
+        "Mötesanteckning"
+    };
+
+    // Microphone selection
+    private ObservableCollection<MicrophoneDevice> availableMicrophones = new();
+    private string selectedMicrophoneId = "";
+    private bool microphonePermissionGranted = false;
+
+    // Recording pipeline (either regular or meeting)
+    private dynamic? recordingPipeline;
+
+    private string FormatTime(int seconds)
+    {
+        var min = (seconds / 60).ToString("D2");
+        var sec = (seconds % 60).ToString("D2");
+        return $"{min}:{sec}";
+    }
+
+    private void OnTemplateChange(ChangeEventArgs e)
+    {
+        selectedTemplate = e.Value?.ToString() ?? "Telefonbesök";
+    }
+
+    private async Task TogglePlayPause()
+    {
+        if (!isPlaying)
+        {
+            // Check microphone permission before starting
+            if (!microphonePermissionGranted)
+            {
+                await RequestMicrophonePermissionAsync();
+                if (!microphonePermissionGranted)
+                {
+                    return; // Don't start recording if permission still not granted
+                }
+            }
+
+            // Start recording or resume from pause
+            try
+            {
+                if (recordingPipeline == null)
+                {
+                    // First time starting - create new pipeline based on template
+                    if (selectedTemplate == "Mötesanteckning")
+                    {
+                        recordingPipeline = new MeetingRecordingPipeline(Authentication, UserData, ProfileData, AppSettings);
+                    }
+                    else
+                    {
+                        recordingPipeline = new RecordingPipeline(Authentication, UserData, ProfileData, AppSettings);
+                    }
+                    await recordingPipeline.StartRecordingAsync(selectedMicrophoneId);
+                    StartTimer();
+                }
+                else
+                {
+                    // Resuming from pause - keep current timer value
+                    ResumeTimer();
+                }
+
+                isPlaying = true;
+                isPaused = false;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to start/resume recording");
+                ShowStatusMessage("Fel i program, kontakta support.", "error");
+            }
+        }
+        else
+        {
+            // Pause recording (keep pipeline alive for saving)
+            try
+            {
+                isPlaying = false;
+                isPaused = true;
+                StopTimer();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to pause recording");
+                ShowStatusMessage("Fel i program, kontakta support.", "error");
+            }
+        }
+    }
+
+    private async Task StopAndSaveRecording()
+    {
+        if (recordingPipeline == null)
+        {
+            ShowStatusMessage("Fel i program, kontakta support.", "error");
+            return;
+        }
+
+        if (!isPlaying && !isPaused)
+        {
+            ShowStatusMessage("Fel i program, kontakta support.", "error");
+            return;
+        }
+
+        try
+        {
+            isSaving = true;
+            isPlaying = false;
+            isPaused = false;
+
+            // Capture the current recording length before resetting
+            var currentRecordingLength = FormatTime(timer);
+            lastRecordingTemplate = selectedTemplate;
+
+            // Determine recording name for database (use placeholder if empty)
+            var recordingName = string.IsNullOrWhiteSpace(conversationName) ? "Namnge din inspelning" : conversationName;
+
+            StopTimer();
+            ResetTimer();
+
+            if (selectedTemplate == "Mötesanteckning")
+            {
+                await ((MeetingRecordingPipeline)recordingPipeline).StopAndSaveRecordingAsync(conversationName, currentRecordingLength, recordingName, selectedTemplate, OnRecordingComplete);
+            }
+            else
+            {
+                await ((RecordingPipeline)recordingPipeline).StopAndSaveRecordingAsync(conversationName, currentRecordingLength, recordingName, selectedTemplate, OnRecordingComplete);
+            }
+
+            // Reset for next recording
+            conversationName = "";
+            recordingPipeline = null;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to save recording");
+            ShowStatusMessage("Fel i program, kontakta support.", "error");
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void OnRecordingComplete()
+    {
+        // Show success message when the entire pipeline (including database save) is complete
+        // Timer reset happens when the message slides in
+        var successMessage = lastRecordingTemplate == "Mötesanteckning"
+            ? "Inspelning Sparad"
+            : "Inspelning Sparad";
+        ShowStatusMessage(successMessage, "success");
+    }
+
+    private void StartTimer()
+    {
+        timer = 0;
+
+        // Initialize timer if not already created
+        if (recordingTimer == null)
+        {
+            recordingTimer = new System.Timers.Timer(1000); // 1 second intervals
+            recordingTimer.Elapsed += OnTimerElapsed;
+            recordingTimer.AutoReset = true;
+        }
+
+        // Start the timer
+        recordingTimer.Start();
+
+        // Update display immediately
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            StateHasChanged();
+        });
+    }
+
+    private void ResumeTimer()
+    {
+        // Initialize timer if not already created
+        if (recordingTimer == null)
+        {
+            recordingTimer = new System.Timers.Timer(1000); // 1 second intervals
+            recordingTimer.Elapsed += OnTimerElapsed;
+            recordingTimer.AutoReset = true;
+        }
+
+        // Start the timer without resetting the value
+        recordingTimer.Start();
+
+        // Update display immediately
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            StateHasChanged();
+        });
+    }
+
+    private void StopTimer()
+    {
+        if (recordingTimer != null)
+        {
+            recordingTimer.Stop();
+        }
+    }
+
+    private void ResetTimer()
+    {
+        timer = 0;
+    }
+
+    private void OnTimerElapsed(object? sender, System.Timers.ElapsedEventArgs e)
+    {
+        timer++;
+
+        // Update UI on the main thread for MAUI
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            StateHasChanged();
+        });
+    }
+
+
+    private void ShowStatusMessage(string message, string type)
+    {
+        statusMessage = message;
+        statusType = type;
+
+        // Reset timer when success message slides in
+        if (type == "success")
+        {
+            timer = 0;
+        }
+
+        // Auto-hide after 8 seconds
+        Task.Delay(8000).ContinueWith(_ =>
+        {
+            // Start slide-out animation
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                statusType = $"{type} slide-out";
+                StateHasChanged();
+            });
+
+            // Clear message after animation
+            Task.Delay(300).ContinueWith(__ =>
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    statusMessage = "";
+                    statusType = "";
+                    StateHasChanged();
+                });
+            });
+        });
+    }
+
+
+    private async Task RequestMicrophonePermissionAsync()
+    {
+        try
+        {
+            var status = await Permissions.CheckStatusAsync<Permissions.Microphone>();
+            if (status != PermissionStatus.Granted)
+            {
+                status = await Permissions.RequestAsync<Permissions.Microphone>();
+            }
+
+            microphonePermissionGranted = status == PermissionStatus.Granted;
+
+            if (!microphonePermissionGranted)
+            {
+                ShowStatusMessage("Mikrofonbehörighet krävs för att spela in möten. Vänligen ge behörighet och försök igen.", "warning");
+                Log.Warning("Microphone permission denied by user");
+            }
+            else
+            {
+
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to request microphone permission");
+            ShowStatusMessage("Kunde inte begära mikrofonbehörighet. Kontrollera appinställningarna.", "error");
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Request microphone permission when the page loads
+        await RequestMicrophonePermissionAsync();
+
+        LoadMicrophones();
+
+        // Load profile data when user navigates to this page
+        await ProfileData.LoadProfileDataAsync();
+    }
+
+    public void Dispose()
+    {
+        if (recordingTimer != null)
+        {
+            recordingTimer.Stop();
+            recordingTimer.Dispose();
+            recordingTimer = null;
+        }
+    }
+
+    private void LoadMicrophones()
+    {
+        try
+        {
+            availableMicrophones = MicrophoneService.GetAvailableMicrophones();
+
+            if (availableMicrophones.Any() && string.IsNullOrEmpty(selectedMicrophoneId))
+            {
+                selectedMicrophoneId = availableMicrophones.First().Id;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to load microphones");
+        }
+    }
+}
