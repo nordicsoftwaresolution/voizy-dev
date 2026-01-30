@@ -1,19 +1,39 @@
 $ErrorActionPreference = "Stop"
 
-# ============================================================================
-# VELOPACK INSTALLER BUILD SCRIPT
-# ============================================================================
+
+
 
 # Configuration
 $configuration = "Release"
 $frameworkWin = "net9.0-windows10.0.19041.0"
-$appName = "Voizy Go Test"
-$appId = "com.voizy.go.test"
-$exeName = "Voizy-Go-Test-Setup.exe"
+$appName = "Voizy-Dev"
+$appId = "Voizy-Dev"
+$exeName = "Voizy-Dev-Setup.exe"
+$appVersion = 11
+
+# ============================================================================
 
 # Get project directory and name
 $projectDir = Split-Path $MyInvocation.MyCommand.Path
 Set-Location $projectDir
+
+# Bump version
+$appVersion = $appVersion + 1
+Write-Host "Bumping app version to: $appVersion" -ForegroundColor Green
+
+# Update appVersion in this build script file itself
+$scriptPath = $MyInvocation.MyCommand.Path
+$scriptContent = Get-Content $scriptPath -Raw
+$scriptContent = $scriptContent -replace '\$appVersion = \d+', "`$appVersion = $appVersion"
+Set-Content $scriptPath $scriptContent
+Write-Host "Updated appVersion in build script to: $appVersion" -ForegroundColor Green
+
+# Update ApplicationVersion in csproj file
+$csprojPath = Join-Path $projectDir "maui-blazor-template.csproj"
+$csprojContent = Get-Content $csprojPath -Raw
+$csprojContent = $csprojContent -replace '<ApplicationVersion>\d+</ApplicationVersion>', "<ApplicationVersion>$appVersion</ApplicationVersion>"
+Set-Content $csprojPath $csprojContent
+Write-Host "Updated ApplicationVersion in csproj to: $appVersion" -ForegroundColor Green
 
 $csproj = Get-ChildItem -Path $projectDir -Filter *.csproj | Select-Object -First 1
 if (-not $csproj) {
@@ -84,7 +104,7 @@ Write-Host "Running vpk pack command..." -ForegroundColor Cyan
 try {
     $vpkOutput = & vpk pack `
         --packId $appId `
-        --packVersion "1.0.0" `
+        --packVersion "1.0.$appVersion" `
         --packDir $publishPath `
         --mainExe "$projectName.exe" `
         --packTitle "$appName" `
@@ -117,6 +137,74 @@ Write-Host ""
 Write-Host "✅ Velopack installer created successfully!"
 Write-Host "Installer exe: $($installerFile.FullName)"
 Write-Host ""
+
+# Create GitHub release
+$tagName = "v1.0.$appVersion"
+$releaseTitle = "Voizy Dev v1.0.$appVersion"
+$repoName = "nordicsoftwaresolution/voizy-dev"
+
+Write-Host "Creating GitHub release..." -ForegroundColor Yellow
+Write-Host "Repository: $repoName" -ForegroundColor Cyan
+Write-Host "Tag: $tagName" -ForegroundColor Cyan
+Write-Host "Title: $releaseTitle" -ForegroundColor Cyan
+
+try {
+    # Create and push git tag
+    Write-Host "Creating and pushing git tag..." -ForegroundColor Cyan
+    & git tag $tagName 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Failed to create git tag" }
+
+    & git push voizy-dev $tagName 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Failed to push git tag" }
+
+    # Create GitHub release
+    Write-Host "Creating GitHub release..." -ForegroundColor Cyan
+    $releaseBody = @"
+Automated release for Voizy Dev
+
+**Version:** 1.0.$appVersion
+**Build:** Windows (Framework-dependent)
+**Package:** Velopack installer
+
+## Installation
+1. Download the installer from the Assets section below
+2. Run the installer executable
+3. Follow the installation wizard
+
+## Requirements
+- Windows 10/11
+- .NET 9.0 runtime
+"@
+
+    # Create release with files
+    Write-Host "Uploading release files..." -ForegroundColor Cyan
+    $releaseOutput = & gh release create $tagName `
+        --repo $repoName `
+        --title "$releaseTitle" `
+        --notes "$releaseBody" `
+        "$($installerFile.FullName)" 2>&1
+
+    if ($LASTEXITCODE -ne 0) {
+        # Check if it's an authentication issue
+        if ($releaseOutput -match "401" -or $releaseOutput -match "authentication" -or $releaseOutput -match "not logged in") {
+            throw "GitHub CLI authentication required. Please run 'gh auth login' and try again."
+        } else {
+            throw "GitHub CLI release creation failed: $releaseOutput"
+        }
+    }
+
+    Write-Host "✅ GitHub release created successfully!" -ForegroundColor Green
+    Write-Host "Release URL: https://github.com/$repoName/releases/tag/$tagName" -ForegroundColor Green
+
+} catch {
+    Write-Host "❌ Failed to create GitHub release: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "You can manually create the release at: https://github.com/$repoName/releases/new" -ForegroundColor Yellow
+    Write-Host "Make sure GitHub CLI is authenticated: gh auth login" -ForegroundColor Yellow
+    # Don't exit with error - let the build continue even if release fails
+    # exit 1
+}
+
+Write-Host ""
 Write-Host "To install the app:"
 Write-Host "1. Go to: .\Releases"
 Write-Host "2. Double-click: $($installerFile.Name)"
@@ -128,3 +216,13 @@ Write-Host "• Creates Start Menu shortcuts"
 Write-Host "• Adds uninstall entry in Windows Settings"
 Write-Host "• Auto-updates support (for future releases)"
 Write-Host "• Works on any Windows 10/11 machine (requires .NET 9.0)"
+
+
+
+
+
+
+
+
+
+
