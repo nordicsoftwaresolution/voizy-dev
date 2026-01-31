@@ -68,10 +68,10 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
                 throw new InvalidOperationException("No meeting recording in progress");
             }
 
+            Log.Information("----------------->Start Meeting Recording Pipeline<----------------");
+
             // Start timing the entire pipeline
             var pipelineStopwatch = System.Diagnostics.Stopwatch.StartNew();
-
-            Log.Information("Start Meeting Recording Pipeline");
 
             // Declare variables that need to be accessible in catch block
             string? mixedAudioPath = null;
@@ -92,18 +92,35 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
                 string? audioSignedUrl = null;
                 if (audioCapture.TempSystemPath != null && audioCapture.TempMicrophonePath != null)
                 {
-                    mixedAudioPath = await AudioMixing.MixAudioFilesAsync(
-                        audioCapture.TempSystemPath,
-                        audioCapture.TempMicrophonePath,
-                        outputFileName,
-                        _settings
-                    ).ConfigureAwait(false);
+                    try
+                    {
+                        mixedAudioPath = await AudioMixing.MixAudioFilesAsync(
+                            audioCapture.TempSystemPath,
+                            audioCapture.TempMicrophonePath,
+                            outputFileName,
+                            _settings
+                        ).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error(ex, "Failed to mix audio files. System: {SystemPath}, Microphone: {MicrophonePath}",
+                            audioCapture.TempSystemPath, audioCapture.TempMicrophonePath);
+                        throw;
+                    }
 
                     // Upload to bucket and get signed URL
                     if (mixedAudioPath != null && File.Exists(mixedAudioPath))
                     {
-                        var bucketUpload = new AudioBucketUpload();
-                        audioSignedUrl = await bucketUpload.UploadFileAndGetSignedUrlAsync(mixedAudioPath);
+                        try
+                        {
+                            var bucketUpload = new AudioBucketUpload();
+                            audioSignedUrl = await bucketUpload.UploadFileAndGetSignedUrlAsync(mixedAudioPath);
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Error(ex, "Failed to upload mixed audio file to bucket: {Path}", mixedAudioPath);
+                            throw;
+                        }
                     }
 
                     // Call success callback
@@ -113,8 +130,17 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
                 // Transcribe the mixed audio using signed URL
                 if (audioSignedUrl != null)
                 {
-                    var groqWhisper = new MeetingGroqWhisper();
-                    var transcription = await groqWhisper.TranscribeAsync(audioSignedUrl).ConfigureAwait(false);
+                    string? transcription;
+                    try
+                    {
+                        var groqWhisper = new MeetingGroqWhisper();
+                        transcription = await groqWhisper.TranscribeAsync(audioSignedUrl).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error(ex, "Failed to transcribe audio from signed URL: {Url}", audioSignedUrl);
+                        throw;
+                    }
 
                     if (!string.IsNullOrEmpty(transcription))
                     {
@@ -128,24 +154,56 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
                         var summaryTask = summary.ExtractSummaryAsync(transcription, recordingTemplate);
 
                         // Wait for all AI processing to complete
-                        await Task.WhenAll(actionsDecisionsTask, discussionPointsTask, summaryTask).ConfigureAwait(false);
+                        try
+                        {
+                            await Task.WhenAll(actionsDecisionsTask, discussionPointsTask, summaryTask).ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Error(ex, "One or more AI processing tasks failed during parallel execution");
+                            throw;
+                        }
 
-                        var actionsDecisionsResult = await actionsDecisionsTask.ConfigureAwait(false);
-                        var discussionPointsResult = await discussionPointsTask.ConfigureAwait(false);
-                        var summaryResult = await summaryTask.ConfigureAwait(false);
+                        string? actionsDecisionsResult, discussionPointsResult, summaryResult;
+                        try
+                        {
+                            actionsDecisionsResult = await actionsDecisionsTask.ConfigureAwait(false);
+                            discussionPointsResult = await discussionPointsTask.ConfigureAwait(false);
+                            summaryResult = await summaryTask.ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Error(ex, "Failed to retrieve results from AI processing tasks");
+                            throw;
+                        }
 
                         var meetingTitle = string.IsNullOrWhiteSpace(recordingName) ? "Namnge ditt samtal" : recordingName;
 
                         // Save everything to database in one insert
-                        var databaseInsert = new MeetingDatabaseInsert(_authentication, _userData, _profileData);
-                        await databaseInsert.InsertMeetingAsync(
-                            summaryResult,
-                            discussionPointsResult,
-                            actionsDecisionsResult,
-                            meetingTitle,
-                            recordingLength,
-                            onSuccess: null
-                        ).ConfigureAwait(false);
+                        try
+                        {
+                            var databaseInsert = new MeetingDatabaseInsert(_authentication, _userData, _profileData);
+                            await databaseInsert.InsertMeetingAsync(
+                                summaryResult,
+                                discussionPointsResult,
+                                actionsDecisionsResult,
+                                meetingTitle,
+                                recordingLength,
+                                onSuccess: null
+                            ).ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Error(ex, "Failed to save meeting data to database. Title: {Title}, HasSummary: {HasSummary}, HasDiscussionPoints: {HasDiscussionPoints}, HasActionsDecisions: {HasActionsDecisions}",
+                                meetingTitle,
+                                !string.IsNullOrEmpty(summaryResult),
+                                !string.IsNullOrEmpty(discussionPointsResult),
+                                !string.IsNullOrEmpty(actionsDecisionsResult));
+                            throw;
+                        }
+
+                        pipelineStopwatch.Stop();
+                        Log.Information("----------------->Done Meeting Recording Pipeline {ElapsedMs}ms<----------------", pipelineStopwatch.ElapsedMilliseconds);
 
                         onSuccess?.Invoke();
                     }
@@ -187,7 +245,15 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
             {
                 // Clean up temp files
                 audioCapture?.DeleteTempFiles();
-                await DisposeAsync();
+                try
+                {
+                    await DisposeAsync();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Failed to dispose meeting recording pipeline in finally block");
+                    // Don't re-throw in finally block to avoid masking original exception
+                }
             }
         }
 

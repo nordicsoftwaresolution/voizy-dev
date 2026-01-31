@@ -9,7 +9,7 @@ namespace maui_blazor_template.Services.MeetingRecordingServices.AI;
 
 public sealed class MeetingOpenAiSummary
 {
-    private const string ApiKey = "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";
+    private const string ApiKey = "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";
     private const string OpenAIBaseUrl = "https://api.openai.com/v1";
     private const string ChatCompletionsEndpoint = "/chat/completions";
     private const string ModelName = "gpt-4o-mini";
@@ -101,9 +101,24 @@ public sealed class MeetingOpenAiSummary
                 return null;
             }
 
-            var parsed = JsonSerializer.Deserialize<ChatCompletionResponse>(content);
+            ChatCompletionResponse? parsed;
+            try
+            {
+                parsed = JsonSerializer.Deserialize<ChatCompletionResponse>(content);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to parse OpenAI response JSON. Content length: {Length}", content?.Length ?? 0);
+                return null;
+            }
+
             var result = parsed?.Choices?.FirstOrDefault()?.Message?.Content?.Trim();
             var totalTokens = parsed?.Usage?.TotalTokens ?? 0;
+
+            if (parsed?.Choices == null || !parsed.Choices.Any())
+            {
+                Log.Warning("OpenAI response contained no choices. Response may be incomplete");
+            }
 
             Log.Information("Done meeting summary extraction {ElapsedMs}ms {TotalTokens} tokens", sw.ElapsedMilliseconds, totalTokens);
 

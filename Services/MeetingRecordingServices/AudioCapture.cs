@@ -50,17 +50,32 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
                 if (!string.IsNullOrEmpty(microphoneDeviceId))
                 {
                     // Try to find the device by its ID
+                    bool deviceFound = false;
                     for (int i = 0; i < WaveIn.DeviceCount; i++)
                     {
-                        var capabilities = WaveIn.GetCapabilities(i);
-                        // Note: This is a simplified mapping. In a real implementation,
-                        // you might need to maintain a mapping between device IDs and device numbers
-                        if (capabilities.ProductName.Contains(microphoneDeviceId) ||
-                            capabilities.ProductGuid.ToString().Contains(microphoneDeviceId))
+                        try
                         {
-                            micDeviceNumber = i;
-                            break;
+                            var capabilities = WaveIn.GetCapabilities(i);
+                            // Note: This is a simplified mapping. In a real implementation,
+                            // you might need to maintain a mapping between device IDs and device numbers
+                            if (capabilities.ProductName.Contains(microphoneDeviceId) ||
+                                capabilities.ProductGuid.ToString().Contains(microphoneDeviceId))
+                            {
+                                micDeviceNumber = i;
+                                deviceFound = true;
+                                break;
+                            }
                         }
+                        catch (Exception ex)
+                        {
+                            Log.Warning(ex, "Failed to get capabilities for microphone device {DeviceIndex} during device selection", i);
+                            // Continue with other devices
+                        }
+                    }
+
+                    if (!deviceFound)
+                    {
+                        Log.Warning("Requested microphone device '{DeviceId}' not found, using default device", microphoneDeviceId);
                     }
                 }
 
@@ -75,19 +90,33 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
 
                 systemCapture.DataAvailable += (_, e) =>
                 {
-                    systemWriter?.Write(e.Buffer, 0, e.BytesRecorded);
+                    try
+                    {
+                        systemWriter?.Write(e.Buffer, 0, e.BytesRecorded);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error(ex, "Failed to write system audio data to file");
+                    }
                 };
 
                 microphoneCapture.DataAvailable += (_, e) =>
                 {
-                    microphoneWriter?.Write(e.Buffer, 0, e.BytesRecorded);
+                    try
+                    {
+                        microphoneWriter?.Write(e.Buffer, 0, e.BytesRecorded);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error(ex, "Failed to write microphone audio data to file");
+                    }
                 };
 
                 // Start both
                 systemCapture.StartRecording();
                 microphoneCapture.StartRecording();
 
-                Log.Information("------>Start Meeting Audio Capture<------");
+          
             }
             catch (Exception ex)
             {
@@ -129,6 +158,8 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
             {
                 DisposeWritersAndCaptures();
             }).ConfigureAwait(false);
+
+           
         }
 
 
@@ -170,10 +201,10 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
 
         private void DisposeWritersAndCaptures()
         {
-            try { systemWriter?.Dispose(); } catch { }
-            try { microphoneWriter?.Dispose(); } catch { }
-            try { systemCapture?.Dispose(); } catch { }
-            try { microphoneCapture?.Dispose(); } catch { }
+            try { systemWriter?.Dispose(); } catch (Exception ex) { Log.Error(ex, "Error disposing system audio writer"); }
+            try { microphoneWriter?.Dispose(); } catch (Exception ex) { Log.Error(ex, "Error disposing microphone audio writer"); }
+            try { systemCapture?.Dispose(); } catch (Exception ex) { Log.Error(ex, "Error disposing system audio capture"); }
+            try { microphoneCapture?.Dispose(); } catch (Exception ex) { Log.Error(ex, "Error disposing microphone audio capture"); }
 
             systemWriter = null;
             microphoneWriter = null;

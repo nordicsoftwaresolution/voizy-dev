@@ -60,7 +60,16 @@ public sealed class MeetingSelect
 			}
 
 			await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-			var rows = await JsonSerializer.DeserializeAsync<List<SupabaseMeetingRow>>(stream, JsonOptions, cancellationToken).ConfigureAwait(false);
+			List<SupabaseMeetingRow>? rows;
+			try
+			{
+				rows = await JsonSerializer.DeserializeAsync<List<SupabaseMeetingRow>>(stream, JsonOptions, cancellationToken).ConfigureAwait(false);
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to parse meeting records JSON response in GetRecentAsync");
+				return (Array.Empty<MeetingRow>(), 0);
+			}
 
 			var totalCount = 0;
 			// Try to get count from content-range header
@@ -180,7 +189,16 @@ public sealed class MeetingSelect
 			}
 
 			await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-			var rows = await JsonSerializer.DeserializeAsync<List<SupabaseMeetingRow>>(stream, JsonOptions, cancellationToken).ConfigureAwait(false);
+			List<SupabaseMeetingRow>? rows;
+			try
+			{
+				rows = await JsonSerializer.DeserializeAsync<List<SupabaseMeetingRow>>(stream, JsonOptions, cancellationToken).ConfigureAwait(false);
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to parse meeting record JSON response in GetByIdAsync for ID: {Id}", id);
+				return null;
+			}
 
 			if (rows is null || rows.Count == 0)
 			{
@@ -193,9 +211,18 @@ public sealed class MeetingSelect
 			var stockholm = GetStockholmTimeZone();
 			var nowInStockholm = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, stockholm);
 
-			var dateTime = DateTimeOffset.Parse(row.CreatedAt).UtcDateTime;
-			var stockholmTime = TimeZoneInfo.ConvertTimeFromUtc(dateTime, stockholm);
-			var formattedDate = stockholmTime.ToString("yyyy-MM-dd HH:mm", swedishCulture);
+			string formattedDate;
+			try
+			{
+				var dateTime = DateTimeOffset.Parse(row.CreatedAt).UtcDateTime;
+				var stockholmTime = TimeZoneInfo.ConvertTimeFromUtc(dateTime, stockholm);
+				formattedDate = stockholmTime.ToString("yyyy-MM-dd HH:mm", swedishCulture);
+			}
+			catch (Exception ex)
+			{
+				Log.Warning(ex, "Failed to parse meeting date for ID {Id}, using fallback", row.Id);
+				formattedDate = "Okänt datum";
+			}
 
 			var result = new MeetingDetail(
 				Id: row.Id,
@@ -225,6 +252,8 @@ public sealed class MeetingSelect
 
 	public async Task<int> GetTotalCountAsync(CancellationToken cancellationToken = default)
 	{
+		Log.Information("Start Meeting Count Query");
+
 		try
 		{
 			var accessToken = await _authentication.GetAccessTokenAsync();
@@ -244,7 +273,8 @@ public sealed class MeetingSelect
 			using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
 			if (!response.IsSuccessStatusCode)
 			{
-				Log.Warning("Meeting count query failed. Status: {Status}", response.StatusCode);
+				var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+				Log.Warning("Meeting count query failed. Status: {Status}, Body: {Body}", response.StatusCode, body);
 				return 0;
 			}
 
@@ -257,11 +287,22 @@ public sealed class MeetingSelect
 					var parts = contentRange.Split('/');
 					if (parts.Length == 2 && int.TryParse(parts[1], out var count))
 					{
+						Log.Information("Done Meeting Count Query - {Count} total records", count);
 						return count;
+					}
+					else
+					{
+						Log.Warning("Failed to parse content-range header for count: {ContentRange}", contentRange);
 					}
 				}
 			}
 
+			Log.Information("Done Meeting Count Query - no count available");
+			return 0;
+		}
+		catch (OperationCanceledException)
+		{
+			Log.Warning("Meeting count query cancelled");
 			return 0;
 		}
 		catch (Exception ex)

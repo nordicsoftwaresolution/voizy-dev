@@ -1,6 +1,7 @@
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
+using Serilog;
 using System;
 using System.IO;
 using System.Threading.Tasks;
@@ -12,71 +13,86 @@ public class DocumentDownload
 {
     public Task<byte[]> GenerateMeetingNotesDocumentAsync(MeetingDetail meeting)
     {
-        using var memoryStream = new MemoryStream();
-
-        // Create a new Word document
-        using (WordprocessingDocument wordDocument = WordprocessingDocument.Create(memoryStream, WordprocessingDocumentType.Document))
+        if (meeting == null)
         {
-            // Add a main document part
-            MainDocumentPart mainPart = wordDocument.AddMainDocumentPart();
-
-            // Create the document structure
-            mainPart.Document = new Document();
-            Body body = new Body();
-
-            // Add title
-            Paragraph titleParagraph = CreateParagraph("Mötesanteckningar", true, 24);
-            body.Append(titleParagraph);
-
-            // Add spacing
-            body.Append(new Paragraph(new Run(new Text(""))));
-
-            // Add meeting info lines (no section header)
-            body.Append(CreateLabelValueParagraph("Möteslängd:", meeting.Duration));
-            body.Append(CreateLabelValueParagraph("Datum och tid:", meeting.DateTime));
-
-            // Add spacing
-            body.Append(new Paragraph(new Run(new Text(""))));
-
-            // Add summary section
-            if (!string.IsNullOrWhiteSpace(meeting.Summary))
-            {
-                Paragraph summaryHeader = CreateParagraph("Sammanfattning", true, 16);
-                body.Append(summaryHeader);
-
-                Paragraph summaryParagraph = CreateParagraph(meeting.Summary, false, 12);
-                body.Append(summaryParagraph);
-
-                body.Append(new Paragraph(new Run(new Text(""))));
-            }
-
-            // Add discussion points section
-            if (!string.IsNullOrWhiteSpace(meeting.DiscussionPoints))
-            {
-                Paragraph discussionHeader = CreateParagraph("Diskussionspunkter", true, 16);
-                body.Append(discussionHeader);
-
-                Paragraph discussionParagraph = CreateParagraph(meeting.DiscussionPoints, false, 12);
-                body.Append(discussionParagraph);
-
-                body.Append(new Paragraph(new Run(new Text(""))));
-            }
-
-            // Add actions/decisions section
-            if (!string.IsNullOrWhiteSpace(meeting.ActionsDecisions))
-            {
-                Paragraph actionsHeader = CreateParagraph("Beslut/Actions", true, 16);
-                body.Append(actionsHeader);
-
-                Paragraph actionsParagraph = CreateParagraph(meeting.ActionsDecisions, false, 12);
-                body.Append(actionsParagraph);
-            }
-
-            mainPart.Document.Append(body);
-            mainPart.Document.Save();
+            Log.Error("Meeting detail is null in document generation");
+            throw new ArgumentNullException(nameof(meeting));
         }
 
-        return Task.FromResult(memoryStream.ToArray());
+        try
+        {
+            using var memoryStream = new MemoryStream();
+
+            // Create a new Word document
+            using (WordprocessingDocument wordDocument = WordprocessingDocument.Create(memoryStream, WordprocessingDocumentType.Document))
+            {
+                // Add a main document part
+                MainDocumentPart mainPart = wordDocument.AddMainDocumentPart();
+
+                // Create the document structure
+                mainPart.Document = new Document();
+                Body body = new Body();
+
+                // Add title
+                Paragraph titleParagraph = CreateParagraph("Mötesanteckningar", true, 24);
+                body.Append(titleParagraph);
+
+                // Add spacing
+                body.Append(new Paragraph(new Run(new Text(""))));
+
+                // Add meeting info lines (no section header)
+                body.Append(CreateLabelValueParagraph("Möteslängd:", meeting.Duration));
+                body.Append(CreateLabelValueParagraph("Datum och tid:", meeting.DateTime));
+
+                // Add spacing
+                body.Append(new Paragraph(new Run(new Text(""))));
+
+                // Add summary section
+                if (!string.IsNullOrWhiteSpace(meeting.Summary))
+                {
+                    Paragraph summaryHeader = CreateParagraph("Sammanfattning", true, 16);
+                    body.Append(summaryHeader);
+
+                    Paragraph summaryParagraph = CreateParagraph(meeting.Summary, false, 12);
+                    body.Append(summaryParagraph);
+
+                    body.Append(new Paragraph(new Run(new Text(""))));
+                }
+
+                // Add discussion points section
+                if (!string.IsNullOrWhiteSpace(meeting.DiscussionPoints))
+                {
+                    Paragraph discussionHeader = CreateParagraph("Diskussionspunkter", true, 16);
+                    body.Append(discussionHeader);
+
+                    Paragraph discussionParagraph = CreateParagraph(meeting.DiscussionPoints, false, 12);
+                    body.Append(discussionParagraph);
+
+                    body.Append(new Paragraph(new Run(new Text(""))));
+                }
+
+                // Add actions/decisions section
+                if (!string.IsNullOrWhiteSpace(meeting.ActionsDecisions))
+                {
+                    Paragraph actionsHeader = CreateParagraph("Beslut/Actions", true, 16);
+                    body.Append(actionsHeader);
+
+                    Paragraph actionsParagraph = CreateParagraph(meeting.ActionsDecisions, false, 12);
+                    body.Append(actionsParagraph);
+                }
+
+                mainPart.Document.Append(body);
+                mainPart.Document.Save();
+            }
+
+            return Task.FromResult(memoryStream.ToArray());
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to generate meeting notes document for meeting ID: {MeetingId}, Title: {MeetingTitle}",
+                meeting?.Id ?? "unknown", meeting?.Title ?? "unknown");
+            throw; // Re-throw to maintain existing behavior
+        }
     }
 
     private Paragraph CreateParagraph(string text, bool isBold = false, int fontSize = 12)
