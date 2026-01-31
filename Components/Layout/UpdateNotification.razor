@@ -16,11 +16,6 @@
         </div>
     </div>
 }
-else
-{
-    @* Hidden but still rendered for debugging *@
-    <div style="display: none;">Notification hidden (_showNotification: @_showNotification)</div>
-}
 
 @code {
     [Inject] private UpdateService UpdateService { get; set; } = null!;
@@ -30,7 +25,28 @@ else
 
     protected override void OnInitialized()
     {
-        UpdateService.SubscribeToUpdates(OnUpdateAvailable);
+        SubscribeToUpdates(OnUpdateAvailable);
+    }
+
+    /// <summary>
+    /// Subscribe to update notifications and immediately receive the last known update if available
+    /// </summary>
+    private void SubscribeToUpdates(Action<UpdateInfo> handler)
+    {
+        UpdateService.UpdateAvailable += handler;
+        // If the UpdateService already has update info, immediately notify the new subscriber
+        if (UpdateService.LastUpdateInfo != null)
+        {
+            handler(UpdateService.LastUpdateInfo);
+        }
+    }
+
+    /// <summary>
+    /// Unsubscribe from update notifications
+    /// </summary>
+    private void UnsubscribeFromUpdates(Action<UpdateInfo> handler)
+    {
+        UpdateService.UpdateAvailable -= handler;
     }
 
     private void OnUpdateAvailable(UpdateInfo updateInfo)
@@ -43,23 +59,13 @@ else
         });
     }
 
-    private async Task OnUpdateClick()
+    private void OnUpdateClick()
     {
         if (_isUpdating) return;
 
         _isUpdating = true;
-        await InvokeAsync(StateHasChanged);
-
-        try
-        {
-            await UpdateService.LaunchAppInstallerAsync();
-            _showNotification = false;
-        }
-        finally
-        {
-            _isUpdating = false;
-            await InvokeAsync(StateHasChanged);
-        }
+        // Just show "Startar..." state - no actual update functionality yet
+        InvokeAsync(StateHasChanged);
     }
 
     private void OnCloseClick()
@@ -69,6 +75,6 @@ else
 
     public void Dispose()
     {
-        UpdateService.UnsubscribeFromUpdates(OnUpdateAvailable);
+        UnsubscribeFromUpdates(OnUpdateAvailable);
     }
 }

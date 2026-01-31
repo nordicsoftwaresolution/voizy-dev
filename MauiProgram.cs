@@ -96,11 +96,11 @@ public static class MauiProgram
 		// Initialize user data service to log device ID
 		_ = app.Services.GetService<UserData>();
 
-		// Initialize update service to check for new versions
+		// Initialize update service to log current version and check for new versions
 		var updateService = app.Services.GetService<UpdateService>();
 		if (updateService != null)
 		{
-			updateService.LogCurrentVersionWithLatestRelease();
+			_ = updateService.LogVersionAndLatestReleaseAsync();
 		}
 
 		// Set ProfileData for logging service
