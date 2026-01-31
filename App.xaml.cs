@@ -16,7 +16,7 @@ namespace maui_blazor_template;
 public partial class App : Microsoft.Maui.Controls.Application
 {
 #if DEBUG
-	public const string AppTitle = "Voizy Go Debug";
+	public const string AppTitle = "Voizy Debug";
 #else
 	public const string AppTitle = "Voizy Dev";
 #endif
@@ -200,3 +200,21 @@ public partial class App : Microsoft.Maui.Controls.Application
 	}
 #endif
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

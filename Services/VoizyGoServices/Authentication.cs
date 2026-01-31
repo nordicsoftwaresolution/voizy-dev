@@ -39,7 +39,7 @@ public class Authentication
     // SecureStorage keys for SDK session persistence
     private const string SessionKey = "supabase_session";
     private const string MagicLinkLoginTimestampKey = "magic_link_login_utc";
-    private static readonly TimeSpan MagicLinkLoginMaxAge = TimeSpan.FromMinutes(60);
+    private static readonly TimeSpan MagicLinkLoginMaxAge = TimeSpan.FromMinutes(1440);
     private const string TokenRefreshEndpoint = "/auth/v1/token?grant_type=refresh_token";
     private static readonly TimeSpan TokenRefreshBuffer = TimeSpan.FromMinutes(5);
     private static readonly HttpClient TokenRefreshHttpClient = new()

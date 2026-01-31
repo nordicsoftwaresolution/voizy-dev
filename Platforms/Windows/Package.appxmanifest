@@ -6,13 +6,13 @@
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap rescap">
 
-  <Identity Name="maui-package-name-placeholder" Publisher="CN=Carl Vilhelm Pettersson, O=Carl Vilhelm Pettersson, L=Stenungsund, S=Västra Götalands Län, C=SE" Version="0.0.0.0" />
+  <Identity Name="Voizy-Dev" Publisher="CN=Voizy" Version="0.0.0.0" />
 
   <mp:PhoneIdentity PhoneProductId="430C01E1-2FE2-4801-BEAB-0FBC02AC7361" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>Voizy Go Test</DisplayName> 
-    <PublisherDisplayName>User Name</PublisherDisplayName>
+    <DisplayName>Voizy Dev</DisplayName> 
+    <PublisherDisplayName>Voizy Dev</PublisherDisplayName>
     <Logo>$placeholder$.png</Logo>
   </Properties>
 
@@ -29,8 +29,8 @@
   <!-- desktop app title is set here in DisplayName -->
     <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="Voizy Go Test" 
-        Description="$placeholder$"
+        DisplayName="Voizy Dev" 
+        Description="Voizy Dev"
         Square150x150Logo="$placeholder$.png"
         Square44x44Logo="$placeholder$.png"
         BackgroundColor="transparent"> 
@@ -57,3 +57,19 @@
   </Capabilities>
 
 </Package>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

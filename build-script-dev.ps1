@@ -1,17 +1,36 @@
 $ErrorActionPreference = "Stop"
 
 
-
-
-
-
 # Configuration
 $configuration = "Release"
 $frameworkWin = "net9.0-windows10.0.19041.0"
-$appName = "Voizy-Dev"
-$appId = "Voizy-Dev"
 $exeName = "Voizy-Dev-Setup.exe"
-$appVersion = 50
+$appVersion = 61
+
+$appName = "Voizy-Dev"
+$appTitleAppXamlCs = "Voizy Dev"
+$ApplicationTitleCsproj = "Voizy Dev"
+$DisplayNameCsproj = "Voizy Dev"
+$ApplicationIdCsproj = "Voizy Dev"
+
+$IdentityNamePackageAppXmanifest = "Voizy-Dev"
+$DisplayNamePackageAppXmanifest = "Voizy Dev"
+$PublisherDisplayNamePackageAppXmanifest = "Voizy Dev"
+$DescriptionPackageAppXmanifest = "Voizy Dev"
+
+$TitleIndexHtml = "Voizy Dev"
+
+# GitHub Release Configuration
+$githubRepoOwner = "nordicsoftwaresolution"
+$githubRepoName = "voizy-dev"
+$githubRemoteName = "voizy-dev"
+$releaseDownloadUrl = "https://github.com/$githubRepoOwner/$githubRepoName/releases/latest/download/"
+$releaseTagPrefix = "v1.0."
+$releaseTitlePrefix = "Voizy Dev v1.0."
+
+$velopackAuthorName = "Voizy Dev"
+
+
 # App.xaml.cs
 # csproj
 
@@ -40,6 +59,34 @@ function Stop-StepTimer($stepName) {
 # Get project directory and name (needed early for logging service update)
 $projectDir = Split-Path $MyInvocation.MyCommand.Path
 
+Start-StepTimer "Clean Old Release Packages"
+
+# Clean old nupkg files that don't match current version
+$releasesPath = Join-Path $projectDir "Releases"
+$currentVersionPattern = "1.0.$appVersion"
+
+Write-Host "Cleaning old nupkg files from Releases folder..." -ForegroundColor Cyan
+Write-Host "Keeping files with version pattern: $currentVersionPattern" -ForegroundColor Gray
+
+if (Test-Path $releasesPath) {
+    $nupkgFiles = Get-ChildItem $releasesPath -Filter "*.nupkg" -File
+    $filesToDelete = $nupkgFiles | Where-Object { $_.Name -notlike "*$currentVersionPattern*" }
+
+    if ($filesToDelete) {
+        Write-Host "Found $($filesToDelete.Count) old nupkg file(s) to delete:" -ForegroundColor Yellow
+        $filesToDelete | ForEach-Object { Write-Host "  $($_.Name)" -ForegroundColor Gray }
+
+        $filesToDelete | Remove-Item -Force
+        Write-Host "✅ Deleted $($filesToDelete.Count) old nupkg file(s)" -ForegroundColor Green
+    } else {
+        Write-Host "No old nupkg files found to delete" -ForegroundColor Green
+    }
+} else {
+    Write-Host "Releases folder does not exist yet - no cleanup needed" -ForegroundColor Gray
+}
+
+Stop-StepTimer "Clean Old Release Packages"
+
 Start-StepTimer "Configuration & Version Update"
 
 # Update logging service with app name
@@ -48,6 +95,45 @@ $loggingServiceContent = Get-Content $loggingServicePath -Raw
 $loggingServiceContent = $loggingServiceContent -replace 'return "Voizy-Dev1";', "return `"$appName`";"
 Set-Content $loggingServicePath $loggingServiceContent
 Write-Host "Updated LoggingService.cs with app name: $appName" -ForegroundColor Green
+
+# Update App.xaml.cs with app title
+$appXamlCsPath = Join-Path $projectDir "App.xaml.cs"
+$appXamlCsContent = Get-Content $appXamlCsPath -Raw
+$appXamlCsContent = $appXamlCsContent -replace 'public const string AppTitle = "Voizy Dev1";', "public const string AppTitle = `"$appTitleAppXamlCs`";"
+Set-Content $appXamlCsPath $appXamlCsContent
+Write-Host "Updated App.xaml.cs with app title: $appTitleAppXamlCs" -ForegroundColor Green
+
+# Update csproj file with application properties
+$csprojPath = Join-Path $projectDir "maui-blazor-template.csproj"
+$csprojContent = Get-Content $csprojPath -Raw
+$csprojContent = $csprojContent -replace '<ApplicationTitle>Voizy Dev1</ApplicationTitle>', "<ApplicationTitle>$ApplicationTitleCsproj</ApplicationTitle>"
+$csprojContent = $csprojContent -replace '<DisplayName>Voizy Dev2</DisplayName>', "<DisplayName>$DisplayNameCsproj</DisplayName>"
+$csprojContent = $csprojContent -replace '<ApplicationId>Voizy-Dev3</ApplicationId>', "<ApplicationId>$ApplicationIdCsproj</ApplicationId>"
+Set-Content $csprojPath $csprojContent
+Write-Host "Updated csproj with ApplicationTitle: $ApplicationTitleCsproj" -ForegroundColor Green
+Write-Host "Updated csproj with DisplayName: $DisplayNameCsproj" -ForegroundColor Green
+Write-Host "Updated csproj with ApplicationId: $ApplicationIdCsproj" -ForegroundColor Green
+
+# Update Package.appxmanifest with application properties
+$appxManifestPath = Join-Path $projectDir "Platforms\Windows\Package.appxmanifest"
+$appxManifestContent = Get-Content $appxManifestPath -Raw
+$appxManifestContent = $appxManifestContent -replace 'Name="maui-package-name-placeholder"', "Name=`"$IdentityNamePackageAppXmanifest`""
+$appxManifestContent = $appxManifestContent -replace '<DisplayName>Voizy Go Test</DisplayName>', "<DisplayName>$DisplayNamePackageAppXmanifest</DisplayName>"
+$appxManifestContent = $appxManifestContent -replace '<PublisherDisplayName>User Name</PublisherDisplayName>', "<PublisherDisplayName>$PublisherDisplayNamePackageAppXmanifest</PublisherDisplayName>"
+$appxManifestContent = $appxManifestContent -replace 'DisplayName="Voizy Go Test"', "DisplayName=`"$DisplayNamePackageAppXmanifest`""
+$appxManifestContent = $appxManifestContent -replace 'Description="\$placeholder\$"', "Description=`"$DescriptionPackageAppXmanifest`""
+Set-Content $appxManifestPath $appxManifestContent
+Write-Host "Updated Package.appxmanifest with Identity Name: $IdentityNamePackageAppXmanifest" -ForegroundColor Green
+Write-Host "Updated Package.appxmanifest with Display Name: $DisplayNamePackageAppXmanifest" -ForegroundColor Green
+Write-Host "Updated Package.appxmanifest with Publisher Display Name: $PublisherDisplayNamePackageAppXmanifest" -ForegroundColor Green
+Write-Host "Updated Package.appxmanifest with Description: $DescriptionPackageAppXmanifest" -ForegroundColor Green
+
+# Update index.html with page title
+$indexHtmlPath = Join-Path $projectDir "wwwroot\index.html"
+$indexHtmlContent = Get-Content $indexHtmlPath -Raw
+$indexHtmlContent = $indexHtmlContent -replace '<title>Voizy Go1</title>', "<title>$TitleIndexHtml</title>"
+Set-Content $indexHtmlPath $indexHtmlContent
+Write-Host "Updated index.html with title: $TitleIndexHtml" -ForegroundColor Green
 
 # Get project directory and name (duplicate line for compatibility)
 $projectDir = Split-Path $MyInvocation.MyCommand.Path
@@ -98,7 +184,7 @@ Start-StepTimer "Download Previous Releases"
 Write-Host "Checking for previous releases for delta updates..." -ForegroundColor Cyan
 try {
     $downloadOutput = & vpk download `
-        --url "https://github.com/nordicsoftwaresolution/voizy-dev/releases/latest/download/" `
+        --url "$releaseDownloadUrl" `
         --outputDir ".\Releases" 2>&1
 
     if ($LASTEXITCODE -eq 0) {
@@ -119,7 +205,7 @@ Write-Host "Cleaning previous build outputs..." -ForegroundColor Yellow
 # Only remove if Releases directory exists and has content
 if (Test-Path ".\Releases") {
     # Keep any downloaded releases for delta generation, remove everything else
-    Get-ChildItem ".\Releases" -File | Where-Object { $_.Name -notlike "*$appId*" } | Remove-Item -Force
+    Get-ChildItem ".\Releases" -File | Where-Object { $_.Name -notlike "*$appName*" } | Remove-Item -Force
     Write-Host "Cleaned build outputs while preserving releases for delta generation" -ForegroundColor Cyan
 }
 
@@ -173,12 +259,12 @@ Write-Host "Running vpk pack command..." -ForegroundColor Cyan
 # Capture vpk output for better error reporting
 try {
     $vpkOutput = & vpk pack `
-        --packId $appId `
+        --packId $appName `
         --packVersion "1.0.$appVersion" `
         --packDir $publishPath `
         --mainExe "$projectName.exe" `
         --packTitle "$appName" `
-        --packAuthors "Voizy Development" `
+        --packAuthors "$velopackAuthorName" `
         --delta BestSize 2>&1
     $exitCode = $LASTEXITCODE
 
@@ -214,9 +300,9 @@ Stop-StepTimer "Create Velopack Installer"
 Start-StepTimer "Create GitHub Release"
 
 # Create GitHub release
-$tagName = "v1.0.$appVersion"
-$releaseTitle = "Voizy Dev v1.0.$appVersion"
-$repoName = "nordicsoftwaresolution/voizy-dev"
+$tagName = "$releaseTagPrefix$appVersion"
+$releaseTitle = "$releaseTitlePrefix$appVersion"
+$repoName = "$githubRepoOwner/$githubRepoName"
 
 Write-Host "Creating GitHub release..." -ForegroundColor Yellow
 Write-Host "Repository: $repoName" -ForegroundColor Cyan
@@ -229,7 +315,7 @@ try {
     & git tag $tagName 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Failed to create git tag" }
 
-    & git push voizy-dev $tagName 2>&1
+    & git push $githubRemoteName $tagName 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Failed to push git tag" }
 
     # Create GitHub release
@@ -297,38 +383,6 @@ Write-Host "• Creates Start Menu shortcuts"
 Write-Host "• Adds uninstall entry in Windows Settings"
 Write-Host "• Auto-updates support (for future releases)"
 Write-Host "• Works on any Windows 10/11 machine (requires .NET 9.0)"
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
