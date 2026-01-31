@@ -47,7 +47,7 @@ public sealed class ProfileData
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Profile data loading error");
+            Log.Error(ex, "Failed to load profile data from any source (SecureStorage or API)");
         }
     }
 

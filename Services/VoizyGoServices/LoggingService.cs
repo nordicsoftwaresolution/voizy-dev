@@ -150,8 +150,9 @@ public sealed class SupabaseLogUploadSink : ILogEventSink
             var jwtToken = tokenHandler.ReadJwtToken(accessToken);
             return jwtToken.Claims.FirstOrDefault(c => c.Type == "sub")?.Value;
         }
-        catch
+        catch (Exception ex)
         {
+            InternalLogger.Warning(ex, "Failed to extract user ID from JWT token");
             return null;
         }
     }
@@ -172,8 +173,9 @@ public sealed class SupabaseLogUploadSink : ILogEventSink
 
             return new JwtInfo(userId, role, expiresAtUtc);
         }
-        catch
+        catch (Exception ex)
         {
+            InternalLogger.Warning(ex, "Failed to parse JWT token for user info extraction");
             return null;
         }
     }

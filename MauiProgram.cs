@@ -83,14 +83,28 @@ public static class MauiProgram
 		var hotkey = app.Services.GetService<Hotkey>();
 		if (hotkey != null && hotkey.IsSupported)
 		{
-			hotkey.Start();
+			try
+			{
+				hotkey.Start();
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to start hotkey service");
+			}
 		}
 
 		// Initialize authentication service (fire-and-forget)
 		var authService = app.Services.GetService<Authentication>();
 		if (authService != null)
 		{
-			authService.InitializeAsync();
+			try
+			{
+				authService.InitializeAsync();
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to initialize authentication service");
+			}
 		}
 
 		// Initialize user data service to log device ID
@@ -126,7 +140,14 @@ public static class MauiProgram
 		var updateService = app.Services.GetService<UpdateService>();
 		if (updateService != null)
 		{
-			_ = updateService.LogVersionAndLatestReleaseAsync();
+			try
+			{
+				_ = updateService.LogVersionAndLatestReleaseAsync();
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to initialize update service");
+			}
 		}
 
 		// Set ProfileData for logging service (reuse the already retrieved instance)
