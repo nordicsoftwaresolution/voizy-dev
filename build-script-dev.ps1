@@ -9,7 +9,7 @@ $frameworkWin = "net9.0-windows10.0.19041.0"
 $appName = "Voizy-Dev"
 $appId = "Voizy-Dev"
 $exeName = "Voizy-Dev-Setup.exe"
-$appVersion = 25
+$appVersion = 29
 
 # ============================================================================
 
@@ -64,11 +64,29 @@ if (-not (Test-Path $publishRoot)) {
     New-Item -ItemType Directory -Path $publishRoot | Out-Null
 }
 
-# Clean previous builds
+# Download previous release for delta generation (if available)
+Write-Host "Checking for previous releases for delta updates..." -ForegroundColor Cyan
+try {
+    $downloadOutput = & vpk download `
+        --url "https://github.com/nordicsoftwaresolution/voizy-dev/releases/latest/download/" `
+        --outputDir ".\Releases" 2>&1
+
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "Downloaded previous release for delta generation" -ForegroundColor Green
+    } else {
+        Write-Host "No previous releases found (this is expected for first release)" -ForegroundColor Yellow
+    }
+} catch {
+    Write-Host "Could not download previous release (this is normal for first release)" -ForegroundColor Yellow
+}
+
+# Clean previous builds (but keep downloaded releases for delta generation)
 Write-Host "Cleaning previous build outputs..." -ForegroundColor Yellow
+# Only remove if Releases directory exists and has content
 if (Test-Path ".\Releases") {
-    Remove-Item ".\Releases" -Recurse -Force
-    Write-Host "Removed existing Releases directory" -ForegroundColor Cyan
+    # Keep any downloaded releases for delta generation, remove everything else
+    Get-ChildItem ".\Releases" -File | Where-Object { $_.Name -notlike "*$appId*" } | Remove-Item -Force
+    Write-Host "Cleaned build outputs while preserving releases for delta generation" -ForegroundColor Cyan
 }
 
 # Clean old builds
@@ -118,7 +136,8 @@ try {
         --packDir $publishPath `
         --mainExe "$projectName.exe" `
         --packTitle "$appName" `
-        --packAuthors "Voizy Development" 2>&1
+        --packAuthors "Voizy Development" `
+        --delta BestSize 2>&1
     $exitCode = $LASTEXITCODE
 
     Write-Host "Velopack output:" -ForegroundColor Yellow
@@ -215,6 +234,10 @@ Write-Host "• Creates Start Menu shortcuts"
 Write-Host "• Adds uninstall entry in Windows Settings"
 Write-Host "• Auto-updates support (for future releases)"
 Write-Host "• Works on any Windows 10/11 machine (requires .NET 9.0)"
+
+
+
+
 
 
 
