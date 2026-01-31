@@ -125,7 +125,7 @@ public static class MauiProgram
 		try
 		{
 			// Get the current executable path
-			string exePath = Environment.ProcessPath ?? System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName;
+			string? exePath = Environment.ProcessPath ?? System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName;
 			if (string.IsNullOrEmpty(exePath))
 			{
 				Log.Error("Could not determine executable path for voizy protocol registration");

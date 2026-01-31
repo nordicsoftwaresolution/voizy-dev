@@ -1,5 +1,6 @@
 @using Microsoft.AspNetCore.Components
 @using maui_blazor_template.Services
+@using Serilog
 @implements IDisposable
 
 @if (_showNotification)
@@ -59,13 +60,24 @@
         });
     }
 
-    private void OnUpdateClick()
+    private async Task OnUpdateClick()
     {
         if (_isUpdating) return;
 
         _isUpdating = true;
-        // Just show "Startar..." state - no actual update functionality yet
-        InvokeAsync(StateHasChanged);
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            await UpdateService.ApplyUpdateAsync();
+            _showNotification = false;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to apply update");
+            _isUpdating = false;
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     private void OnCloseClick()

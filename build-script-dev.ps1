@@ -9,11 +9,21 @@ $frameworkWin = "net9.0-windows10.0.19041.0"
 $appName = "Voizy-Dev"
 $appId = "Voizy-Dev"
 $exeName = "Voizy-Dev-Setup.exe"
-$appVersion = 12
+$appVersion = 25
 
 # ============================================================================
 
-# Get project directory and name
+# Get project directory and name (needed early for logging service update)
+$projectDir = Split-Path $MyInvocation.MyCommand.Path
+
+# Update logging service with app name
+$loggingServicePath = Join-Path $projectDir "Services\VoizyGoServices\LoggingService.cs"
+$loggingServiceContent = Get-Content $loggingServicePath -Raw
+$loggingServiceContent = $loggingServiceContent -replace 'return "Voizy-Dev1";', "return `"$appName`";"
+Set-Content $loggingServicePath $loggingServiceContent
+Write-Host "Updated LoggingService.cs with app name: $appName" -ForegroundColor Green
+
+# Get project directory and name (duplicate line for compatibility)
 $projectDir = Split-Path $MyInvocation.MyCommand.Path
 Set-Location $projectDir
 
@@ -205,6 +215,19 @@ Write-Host "• Creates Start Menu shortcuts"
 Write-Host "• Adds uninstall entry in Windows Settings"
 Write-Host "• Auto-updates support (for future releases)"
 Write-Host "• Works on any Windows 10/11 machine (requires .NET 9.0)"
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

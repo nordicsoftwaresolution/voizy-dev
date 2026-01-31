@@ -256,10 +256,8 @@ public static class LoggingService
 
     private static string GetSafeAppName(string appTitle)
     {
-        // Convert app title to a directory-safe name format like "com.voizy.go.test"
-        var normalized = appTitle.ToLower().Replace(" ", ".");
-        // Add test suffix for test builds, or you can modify this logic as needed
-        return $"com.{normalized}.test";
+        // Use a simple app directory name
+        return "Voizy-Dev";
     }
 
     private static string GetSafeFileName(string name)
@@ -269,3 +267,9 @@ public static class LoggingService
         return string.IsNullOrWhiteSpace(sanitized) ? "app" : sanitized;
     }
 }
+
+
+
+
+
+

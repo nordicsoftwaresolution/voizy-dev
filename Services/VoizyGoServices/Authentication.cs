@@ -178,7 +178,10 @@ public class Authentication
                 var session = System.Text.Json.JsonSerializer.Deserialize<Session>(sessionJson);
 
                 // Log only access and refresh tokens for security
-                Log.Information("Done restoring GoTrue session from SecureStorage - AccessToken: {AccessToken}, RefreshToken: {RefreshToken}", session.AccessToken, session.RefreshToken);
+                if (session != null)
+                {
+                    Log.Information("Done restoring GoTrue session from SecureStorage - AccessToken: {AccessToken}, RefreshToken: {RefreshToken}", session.AccessToken, session.RefreshToken);
+                }
 
                 if (session != null && !string.IsNullOrEmpty(session.AccessToken) && !string.IsNullOrEmpty(session.RefreshToken))
                 {
