@@ -96,6 +96,32 @@ public static class MauiProgram
 		// Initialize user data service to log device ID
 		_ = app.Services.GetService<UserData>();
 
+		// Initialize profile data service AFTER user is authenticated
+		var profileData = app.Services.GetService<ProfileData>();
+		if (profileData != null && authService != null)
+		{
+			// Wait for user to become authenticated, then load profile data
+			authService.AuthStateChanged += async (authState) =>
+			{
+				if (authState == AuthState.SignedIn)
+				{
+                    try
+                    {
+                        await profileData.LoadProfileDataAsync();
+
+                        // Now that profile data is loaded, upload yesterday's log if in release mode
+#if !DEBUG
+						await LoggingService.UploadYesterdayLogAsync(App.AppTitle);
+#endif
+					}
+					catch (Exception ex)
+					{
+						Log.Error(ex, "Failed to initialize profile data after authentication");
+					}
+				}
+			};
+		}
+
 		// Initialize update service to log current version and check for new versions
 		var updateService = app.Services.GetService<UpdateService>();
 		if (updateService != null)
@@ -103,8 +129,7 @@ public static class MauiProgram
 			_ = updateService.LogVersionAndLatestReleaseAsync();
 		}
 
-		// Set ProfileData for logging service
-		var profileData = app.Services.GetService<ProfileData>();
+		// Set ProfileData for logging service (reuse the already retrieved instance)
 		if (profileData != null)
 		{
 			LoggingService.SetProfileData(profileData);

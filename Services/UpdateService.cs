@@ -47,8 +47,6 @@ public class UpdateService
             if (releases?.Length > 0)
             {
                 var latestRelease = releases[0];
-                Log.Information("Current app version: {CurrentVersion}\nLatest release: {LatestRelease}",
-                    currentVersion, latestRelease.TagName);
 
                 // Check if update is available
                 if (IsNewerVersion(latestRelease.TagName, currentVersion))

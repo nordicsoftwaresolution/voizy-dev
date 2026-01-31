@@ -1,5 +1,22 @@
 $ErrorActionPreference = "Stop"
 
+# Timing infrastructure
+$scriptStartTime = [System.Diagnostics.Stopwatch]::StartNew()
+$stepTimings = @{}
+
+function Start-StepTimer($stepName) {
+    $stepTimings[$stepName] = [System.Diagnostics.Stopwatch]::StartNew()
+    Write-Host "🔄 Starting: $stepName..." -ForegroundColor Cyan
+}
+
+function Stop-StepTimer($stepName) {
+    if ($stepTimings.ContainsKey($stepName)) {
+        $stepTimings[$stepName].Stop()
+        $elapsed = $stepTimings[$stepName].Elapsed
+        Write-Host "✅ Completed: $stepName in $($elapsed.TotalSeconds.ToString("F2"))s" -ForegroundColor Green
+    }
+}
+
 
 
 
@@ -9,12 +26,14 @@ $frameworkWin = "net9.0-windows10.0.19041.0"
 $appName = "Voizy-Dev"
 $appId = "Voizy-Dev"
 $exeName = "Voizy-Dev-Setup.exe"
-$appVersion = 29
+$appVersion = 44
 
 # ============================================================================
 
 # Get project directory and name (needed early for logging service update)
 $projectDir = Split-Path $MyInvocation.MyCommand.Path
+
+Start-StepTimer "Configuration & Version Update"
 
 # Update logging service with app name
 $loggingServicePath = Join-Path $projectDir "Services\VoizyGoServices\LoggingService.cs"
@@ -53,6 +72,8 @@ if (-not $csproj) {
 $projectName = [System.IO.Path]::GetFileNameWithoutExtension($csproj.Name)
 $publishRoot = Join-Path $projectDir "publish"
 
+Stop-StepTimer "Configuration & Version Update"
+
 Write-Host "Building $projectName for Windows..."
 Write-Host "Configuration: $configuration"
 Write-Host "Framework: $frameworkWin"
@@ -63,6 +84,8 @@ if (-not (Test-Path $publishRoot)) {
     Write-Host "Creating publish directory: $publishRoot"
     New-Item -ItemType Directory -Path $publishRoot | Out-Null
 }
+
+Start-StepTimer "Download Previous Releases"
 
 # Download previous release for delta generation (if available)
 Write-Host "Checking for previous releases for delta updates..." -ForegroundColor Cyan
@@ -80,6 +103,10 @@ try {
     Write-Host "Could not download previous release (this is normal for first release)" -ForegroundColor Yellow
 }
 
+Stop-StepTimer "Download Previous Releases"
+
+Start-StepTimer "Clean Builds"
+
 # Clean previous builds (but keep downloaded releases for delta generation)
 Write-Host "Cleaning previous build outputs..." -ForegroundColor Yellow
 # Only remove if Releases directory exists and has content
@@ -92,6 +119,10 @@ if (Test-Path ".\Releases") {
 # Clean old builds
 Write-Host "Cleaning old builds..."
 dotnet clean $csproj.FullName -c $configuration -f $frameworkWin --verbosity quiet
+
+Stop-StepTimer "Clean Builds"
+
+Start-StepTimer "Build Project"
 
 # Build the project (framework-dependent for Velopack)
 Write-Host "Building Windows app (framework-dependent for Velopack)..."
@@ -112,6 +143,8 @@ if (-not (Test-Path $publishPath)) {
     Write-Error "Could not find publish directory at: $publishPath"
 }
 
+Stop-StepTimer "Build Project"
+
 # Check if Velopack CLI is available
 Write-Host "Checking Velopack CLI availability..." -ForegroundColor Cyan
 try {
@@ -121,6 +154,8 @@ try {
     Write-Error "Velopack CLI (vpk) not found. Please install it with: dotnet tool update -g vpk"
     exit 1
 }
+
+Start-StepTimer "Create Velopack Installer"
 
 # Use Velopack to create installer
 Write-Host "Creating Velopack installer..." -ForegroundColor Yellow
@@ -166,6 +201,10 @@ Write-Host ""
 Write-Host "✅ Velopack installer created successfully!"
 Write-Host "Installer exe: $($installerFile.FullName)"
 Write-Host ""
+
+Stop-StepTimer "Create Velopack Installer"
+
+Start-StepTimer "Create GitHub Release"
 
 # Create GitHub release
 $tagName = "v1.0.$appVersion"
@@ -222,7 +261,24 @@ try {
     # exit 1
 }
 
+Stop-StepTimer "Create GitHub Release"
+
+# Final timing summary
+$scriptStartTime.Stop()
+$totalTime = $scriptStartTime.Elapsed
+
 Write-Host ""
+Write-Host "📊 Build Script Timing Summary:" -ForegroundColor Magenta
+Write-Host "========================================" -ForegroundColor Magenta
+$stepTimings.GetEnumerator() | Sort-Object { $_.Value.Elapsed.TotalSeconds } -Descending | ForEach-Object {
+    $stepName = $_.Key
+    $elapsed = $_.Value.Elapsed
+    Write-Host ("{0,-30} : {1,8:F2}s" -f $stepName, $elapsed.TotalSeconds) -ForegroundColor Cyan
+}
+Write-Host "========================================" -ForegroundColor Magenta
+Write-Host ("Total execution time: {0:F2} seconds ({1:F2} minutes)" -f $totalTime.TotalSeconds, $totalTime.TotalMinutes) -ForegroundColor Green
+Write-Host ""
+
 Write-Host "To install the app:"
 Write-Host "1. Go to: .\Releases"
 Write-Host "2. Double-click: $($installerFile.Name)"
@@ -234,6 +290,14 @@ Write-Host "• Creates Start Menu shortcuts"
 Write-Host "• Adds uninstall entry in Windows Settings"
 Write-Host "• Auto-updates support (for future releases)"
 Write-Host "• Works on any Windows 10/11 machine (requires .NET 9.0)"
+
+
+
+
+
+
+
+
 
 
 

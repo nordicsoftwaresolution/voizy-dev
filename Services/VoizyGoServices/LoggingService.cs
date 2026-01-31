@@ -94,7 +94,7 @@ public sealed class SupabaseLogUploadSink : ILogEventSink
             }
 
             var accessToken = SupabaseAnonKey;
-            InternalLogger.Warning("Supabase log upload using service_role key (forced service)");
+        
 
             var userId = _profileData?.GetUserUid() ?? "unknown";
 
@@ -189,6 +189,8 @@ public sealed class SupabaseLogUploadSink : ILogEventSink
 
 public static class LoggingService
 {
+    private static ProfileData? _profileData;
+
     private static string GetLogDirectory(string appTitle)
     {
 #if DEBUG
@@ -246,7 +248,80 @@ public static class LoggingService
 
     public static void SetProfileData(ProfileData profileData)
     {
+        _profileData = profileData;
         SupabaseLogUploadSink.SetProfileData(profileData);
+    }
+
+    public static async Task UploadYesterdayLogAsync(string appTitle)
+    {
+        try
+        {
+            var logDirectory = GetLogDirectory(appTitle);
+            var safeAppTitle = GetSafeFileName(appTitle);
+
+#if DEBUG
+            var buildType = "debug";
+#else
+            var buildType = "production";
+#endif
+
+            // Calculate yesterday's date
+            var yesterday = DateTime.Now.AddDays(-1);
+            var yesterdayDate = yesterday.ToString("dd-MM-yyyy");
+
+            // Construct the log filename for yesterday
+            var yesterdayLogFilePath = Path.Combine(logDirectory, $"{safeAppTitle}-{buildType}-{yesterdayDate}.txt");
+
+            if (!File.Exists(yesterdayLogFilePath))
+            {
+                Log.Information("Yesterday's log file not found: {LogFilePath}", yesterdayLogFilePath);
+                return;
+            }
+
+            // Get user ID from profile data (should be loaded early on app startup)
+            var userId = _profileData?.GetUserUid();
+            if (string.IsNullOrEmpty(userId))
+            {
+                Log.Warning("User ID not available for log upload, using 'unknown'");
+                userId = "unknown";
+            }
+
+            // Reuse the upload logic from SupabaseLogUploadSink
+            var accessToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxuaHV5c3V3c3d2ZmpieXlmY21pIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2NTUzNTgzMSwiZXhwIjoyMDgxMTExODMxfQ.4kk77aMEOx0TcSVXzIvqHYCKEj5rW9Ds3UlNYAk_QKQ";
+            var supabaseUrl = "https://lnhuysuwswvfjbyyfcmi.supabase.co";
+            var supabaseBucketName = "voizy-logs";
+
+            var objectPath = $"{safeAppTitle}/{safeAppTitle}-{buildType}-{userId}-{yesterdayDate}.txt";
+            var encodedObjectPath = string.Join("/", objectPath.Split('/').Select(Uri.EscapeDataString));
+            var uploadUrl = $"{supabaseUrl}/storage/v1/object/{supabaseBucketName}/{encodedObjectPath}";
+
+            using var fileStream = new FileStream(yesterdayLogFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var content = new StreamContent(fileStream);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/plain");
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, uploadUrl);
+            request.Headers.Add("apikey", accessToken);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            request.Headers.Add("x-upsert", "true");
+            request.Content = content;
+
+            using var httpClient = new HttpClient();
+            var response = await httpClient.SendAsync(request).ConfigureAwait(false);
+
+            var responseBody = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
+            {
+                // Upload successful - no logging needed
+            }
+            else
+            {
+                Log.Error("Failed to upload yesterday's log file to Supabase - response: {ResponseBody}", responseBody);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to upload yesterday's log file");
+        }
     }
 
     public static void Shutdown()
@@ -267,6 +342,18 @@ public static class LoggingService
         return string.IsNullOrWhiteSpace(sanitized) ? "app" : sanitized;
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
