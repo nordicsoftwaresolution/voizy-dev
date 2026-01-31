@@ -32,28 +32,68 @@ namespace maui_blazor_template.Services;
 		}
 
 		// Get authenticated access token for RLS
-		var accessToken = await _authentication.GetAccessTokenAsync();
+		string? accessToken;
+		try
+		{
+			accessToken = await _authentication.GetAccessTokenAsync();
+		}
+		catch (Exception ex)
+		{
+			Log.Error(ex, "Failed to get access token for recording delete. Id: {Id}", id);
+			return false;
+		}
+
 		if (string.IsNullOrEmpty(accessToken))
 		{
-			Log.Warning("No authenticated session available for recording delete");
+			Log.Warning("No authenticated session available for recording delete. Id: {Id}", id);
 			return false;
 		}
 
 		try
 		{
-			var url = $"{SupabaseUrl}{TablePath}?id=eq.{Uri.EscapeDataString(id)}";
-
-			using var request = new HttpRequestMessage(HttpMethod.Delete, url);
-			request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-			request.Headers.Add("apikey", ApiKey);
-			request.Headers.Add("Prefer", "return=minimal");
-
-			using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-			if (!response.IsSuccessStatusCode)
+			string url;
+			try
 			{
-				var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-				Log.Warning("Recording delete failed. Id: {Id}, Status: {Status}, Body: {Body}", id, response.StatusCode, body);
+				url = $"{SupabaseUrl}{TablePath}?id=eq.{Uri.EscapeDataString(id)}";
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to construct delete URL. Id: {Id}", id);
 				return false;
+			}
+
+			HttpRequestMessage request;
+			try
+			{
+				request = new HttpRequestMessage(HttpMethod.Delete, url);
+				request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+				request.Headers.Add("apikey", ApiKey);
+				request.Headers.Add("Prefer", "return=minimal");
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to create delete HTTP request. Id: {Id}, Url: {Url}", id, url);
+				return false;
+			}
+
+			using (request)
+			{
+				using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+				if (!response.IsSuccessStatusCode)
+				{
+					string body;
+					try
+					{
+						body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+					}
+					catch (Exception ex)
+					{
+						Log.Error(ex, "Failed to read delete error response content. Id: {Id}, StatusCode: {StatusCode}", id, response.StatusCode);
+						return false;
+					}
+					Log.Warning("Recording delete failed. Id: {Id}, Status: {Status}, Body: {Body}", id, response.StatusCode, body);
+					return false;
+				}
 			}
 
 			Log.Information("Done Recording Delete Query");

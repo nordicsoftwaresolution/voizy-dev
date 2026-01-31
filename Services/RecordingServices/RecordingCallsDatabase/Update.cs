@@ -40,10 +40,20 @@ namespace maui_blazor_template.Services;
         }
 
         // Get authenticated access token for RLS
-        var accessToken = await _authentication.GetAccessTokenAsync();
+        string? accessToken;
+        try
+        {
+            accessToken = await _authentication.GetAccessTokenAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to get access token for recording update. Id: {Id}", id);
+            return false;
+        }
+
         if (string.IsNullOrEmpty(accessToken))
         {
-            Log.Warning("No authenticated session available for recording update");
+            Log.Warning("No authenticated session available for recording update. Id: {Id}", id);
             return false;
         }
 
@@ -62,19 +72,52 @@ namespace maui_blazor_template.Services;
 
         try
         {
-            var url = $"{SupabaseUrl}{TablePath}?id=eq.{Uri.EscapeDataString(id)}";
-            using var request = new HttpRequestMessage(HttpMethod.Patch, url);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            request.Headers.Add("apikey", ApiKey);
-            request.Headers.Add("Prefer", "return=minimal");
-            request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-
-            using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
+            string url;
+            try
             {
-                var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                Log.Warning("Recording update failed. Status: {Status}, Body: {Body}", response.StatusCode, body);
+                url = $"{SupabaseUrl}{TablePath}?id=eq.{Uri.EscapeDataString(id)}";
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to construct update URL. Id: {Id}", id);
                 return false;
+            }
+
+            HttpRequestMessage request;
+            string jsonContent;
+            try
+            {
+                jsonContent = JsonSerializer.Serialize(payload);
+                request = new HttpRequestMessage(HttpMethod.Patch, url);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                request.Headers.Add("apikey", ApiKey);
+                request.Headers.Add("Prefer", "return=minimal");
+                request.Content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to create update HTTP request. Id: {Id}, Url: {Url}", id, url);
+                return false;
+            }
+
+            using (request)
+            {
+                using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    string body;
+                    try
+                    {
+                        body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error(ex, "Failed to read update error response content. Id: {Id}, StatusCode: {StatusCode}", id, response.StatusCode);
+                        return false;
+                    }
+                    Log.Warning("Recording update failed. Status: {Status}, Body: {Body}", response.StatusCode, body);
+                    return false;
+                }
             }
 
             Log.Information("Recording update succeeded for id {Id}", id);

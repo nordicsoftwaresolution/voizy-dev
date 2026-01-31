@@ -376,7 +376,8 @@ public class Authentication
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Failed to get access token from SDK");
+            Log.Error(ex, "Failed to get access token from SDK. Authenticated: {IsAuthenticated}, SessionExists: {SessionExists}",
+                IsAuthenticated, _supabase.Auth.CurrentSession != null);
             return null;
         }
     }
@@ -399,7 +400,8 @@ public class Authentication
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Failed to extract user ID from JWT token");
+            Log.Error(ex, "Failed to extract user ID from JWT token. TokenLength: {TokenLength}, TokenValid: {TokenValid}",
+                accessToken.Length, !string.IsNullOrEmpty(accessToken));
             return null;
         }
     }
@@ -668,7 +670,15 @@ public class Authentication
 
     private void NotifyAuthState(AuthState state)
     {
-        AuthStateChanged?.Invoke(state);
+        try
+        {
+            AuthStateChanged?.Invoke(state);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to notify authentication state change to {State}", state);
+            // Don't rethrow - auth state notification failure shouldn't break auth flow
+        }
     }
 
     private async Task ClearSessionFromStorageAsync()

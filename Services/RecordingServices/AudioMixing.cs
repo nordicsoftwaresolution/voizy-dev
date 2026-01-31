@@ -63,7 +63,15 @@ namespace maui_blazor_template.Services.RecordingServices
 
             // Ensure Recordings directory exists
             var recordingsDir = GetRecordingsDirectory();
-            Directory.CreateDirectory(recordingsDir);
+            try
+            {
+                Directory.CreateDirectory(recordingsDir);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to create recordings directory: {Path}", recordingsDir);
+                throw;
+            }
 
             var outputMixedAudioPath = Path.Combine(recordingsDir, outputFileName);
 
@@ -82,16 +90,51 @@ namespace maui_blazor_template.Services.RecordingServices
                 CreateNoWindow = true
             };
 
-            using var process = new Process { StartInfo = startInfo };
-            process.Start();
-
-            await process.WaitForExitAsync().ConfigureAwait(false);
-
-            if (process.ExitCode != 0)
+            Process? process;
+            try
             {
-                var error = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
-                Log.Error($"FFmpeg processing failed: {error}");
-                throw new InvalidOperationException($"ffmpeg fel: {error}");
+                process = Process.Start(startInfo);
+                if (process == null)
+                {
+                    Log.Error("Failed to start FFmpeg process. FileName: {FileName}, Arguments: {Arguments}",
+                        startInfo.FileName, startInfo.Arguments);
+                    throw new InvalidOperationException("Failed to start FFmpeg process");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to start FFmpeg process. FileName: {FileName}, Arguments: {Arguments}",
+                    startInfo.FileName, startInfo.Arguments);
+                throw;
+            }
+
+            using (process)
+            {
+                try
+                {
+                    await process.WaitForExitAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Failed to wait for FFmpeg process exit");
+                    throw;
+                }
+
+                if (process.ExitCode != 0)
+                {
+                    string error;
+                    try
+                    {
+                        error = await process.StandardError.ReadToEndAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error(ex, "Failed to read FFmpeg error output. ExitCode: {ExitCode}", process.ExitCode);
+                        throw new InvalidOperationException($"FFmpeg failed with exit code {process.ExitCode}");
+                    }
+                    Log.Error("FFmpeg processing failed: {Error}", error);
+                    throw new InvalidOperationException($"ffmpeg fel: {error}");
+                }
             }
 
             // Check if we should save files
@@ -110,18 +153,45 @@ namespace maui_blazor_template.Services.RecordingServices
                 // Save system audio file
                 var systemFileName = $"System-{timestamp}.ogg";
                 systemSavedPath = Path.Combine(recordingsDir, systemFileName);
-                File.Copy(systemWavPath, systemSavedPath, true);
+                try
+                {
+                    File.Copy(systemWavPath, systemSavedPath, true);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Failed to save system audio file. Source: {Source}, Destination: {Destination}",
+                        systemWavPath, systemSavedPath);
+                    throw;
+                }
 
                 // Save microphone audio file
                 var microphoneFileName = $"Microphone-{timestamp}.ogg";
                 microphoneSavedPath = Path.Combine(recordingsDir, microphoneFileName);
-                File.Copy(microphoneWavPath, microphoneSavedPath, true);
+                try
+                {
+                    File.Copy(microphoneWavPath, microphoneSavedPath, true);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Failed to save microphone audio file. Source: {Source}, Destination: {Destination}",
+                        microphoneWavPath, microphoneSavedPath);
+                    throw;
+                }
 
                 // Rename mixed file to include "Mixed" prefix
                 var mixedFileName = $"Mixed-{timestamp}.ogg";
                 var newMixedPath = Path.Combine(recordingsDir, mixedFileName);
-                File.Move(outputMixedAudioPath, newMixedPath, true);
-                outputMixedAudioPath = newMixedPath;
+                try
+                {
+                    File.Move(outputMixedAudioPath, newMixedPath, true);
+                    outputMixedAudioPath = newMixedPath;
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Failed to rename mixed audio file. Source: {Source}, Destination: {Destination}",
+                        outputMixedAudioPath, newMixedPath);
+                    throw;
+                }
 
                 // Prepare duration information for all saved files
                 var systemMetadata = await ProbeAudioMetadataAsync(systemSavedPath).ConfigureAwait(false);
@@ -271,8 +341,21 @@ namespace maui_blazor_template.Services.RecordingServices
                     return defaultMetadata;
                 }
 
-                using var document = JsonDocument.Parse(output);
-                var root = document.RootElement;
+                JsonDocument document;
+                try
+                {
+                    document = JsonDocument.Parse(output);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "Failed to parse FFprobe JSON output for {Path}. OutputLength: {Length}",
+                        filePath, output?.Length ?? 0);
+                    return defaultMetadata;
+                }
+
+                using (document)
+                {
+                    var root = document.RootElement;
                 var formatName = "unknown";
                 double duration = 0;
                 long size = defaultMetadata.SizeBytes;
@@ -341,7 +424,8 @@ namespace maui_blazor_template.Services.RecordingServices
                     }
                 }
 
-                return new AudioFileMetadata(formatName, duration, size, sampleRate, channels, codec, audioStreamCount, bitrate);
+                    return new AudioFileMetadata(formatName, duration, size, sampleRate, channels, codec, audioStreamCount, bitrate);
+                }
             }
             catch (Exception ex)
             {

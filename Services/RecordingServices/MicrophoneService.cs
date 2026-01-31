@@ -27,14 +27,14 @@ public class MicrophoneService
                 }
                 catch (Exception ex)
                 {
-                    // Some devices might fail to enumerate, skip them
-                    Console.WriteLine($"Failed to get capabilities for device {i}: {ex.Message}");
+                    Log.Warning(ex, "Failed to get capabilities for microphone device {DeviceIndex}. Device may be unavailable or malfunctioning", i);
+                    // Some devices might fail to enumerate, skip them but continue with others
                 }
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to enumerate audio devices: {ex.Message}");
+            Log.Error(ex, "Failed to enumerate microphone devices. TotalDevicesFound: {Count}", devices.Count);
         }
 
         return devices;

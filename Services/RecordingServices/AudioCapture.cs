@@ -87,7 +87,7 @@ namespace maui_blazor_template.Services.RecordingServices
                 systemCapture.StartRecording();
                 microphoneCapture.StartRecording();
 
-                Log.Information("------>Start Audio Capture<------");
+                Log.Information("----------------->Start Audio Capture<----------------");
             }
             catch (Exception ex)
             {

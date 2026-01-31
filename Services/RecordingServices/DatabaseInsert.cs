@@ -37,13 +37,25 @@ public sealed class DatabaseInsert
 		try
 		{
 			// Get authenticated access token and user ID for RLS
-			var accessToken = await _authentication.GetAccessTokenAsync();
-			var userId = await _authentication.GetUserIdAsync();
+			string? accessToken;
+			string? userId;
+			try
+			{
+				accessToken = await _authentication.GetAccessTokenAsync();
+				userId = await _authentication.GetUserIdAsync();
+			}
+			catch (Exception ex)
+			{
+				insertStopwatch.Stop();
+				Log.Error(ex, "Failed to get authentication credentials for recording insert after {ElapsedMs}ms", insertStopwatch.ElapsedMilliseconds);
+				return;
+			}
 
 			if (string.IsNullOrEmpty(accessToken) || string.IsNullOrEmpty(userId))
 			{
 				insertStopwatch.Stop();
-				Log.Warning("No authenticated session available for recording insert after {ElapsedMs}ms - user may not be logged in", insertStopwatch.ElapsedMilliseconds);
+				Log.Warning("No authenticated session available for recording insert after {ElapsedMs}ms - user may not be logged in. HasAccessToken: {HasAccessToken}, HasUserId: {HasUserId}",
+					insertStopwatch.ElapsedMilliseconds, !string.IsNullOrEmpty(accessToken), !string.IsNullOrEmpty(userId));
 				return;
 			}
 
@@ -65,24 +77,50 @@ public sealed class DatabaseInsert
 				p_call_handler = _profileData.GetUserName()
 			};
 
-			using var request = new HttpRequestMessage(HttpMethod.Post, $"{SupabaseUrl}{RpcPath}");
-			request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-			request.Headers.Add("apikey", ApiKey);
-			request.Headers.Add("Prefer", "return=minimal");
-			request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-
-			using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-			if (!response.IsSuccessStatusCode)
+			HttpRequestMessage request;
+			try
 			{
-				var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-				insertStopwatch.Stop();
-				Log.Error("Recording database insert failed after {ElapsedMs}ms. Status: {Status}, Body: {Body}", insertStopwatch.ElapsedMilliseconds, response.StatusCode, body);
+				var jsonContent = JsonSerializer.Serialize(payload);
+				request = new HttpRequestMessage(HttpMethod.Post, $"{SupabaseUrl}{RpcPath}");
+				request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+				request.Headers.Add("apikey", ApiKey);
+				request.Headers.Add("Prefer", "return=minimal");
+				request.Content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
 			}
-			else
+			catch (Exception ex)
 			{
 				insertStopwatch.Stop();
-				Log.Information("Done Recording database insert {ElapsedMs}ms", insertStopwatch.ElapsedMilliseconds);
-				onSuccess?.Invoke();
+				Log.Error(ex, "Failed to create database insert request after {ElapsedMs}ms. TranscriptionLength: {Length}",
+					insertStopwatch.ElapsedMilliseconds, transcriptionText.Length);
+				return;
+			}
+
+			using (request)
+			{
+				using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+				if (!response.IsSuccessStatusCode)
+				{
+					string body;
+					try
+					{
+						body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+					}
+					catch (Exception ex)
+					{
+						insertStopwatch.Stop();
+						Log.Error(ex, "Failed to read database insert error response after {ElapsedMs}ms. StatusCode: {StatusCode}",
+							insertStopwatch.ElapsedMilliseconds, response.StatusCode);
+						return;
+					}
+					insertStopwatch.Stop();
+					Log.Error("Recording database insert failed after {ElapsedMs}ms. Status: {Status}, Body: {Body}", insertStopwatch.ElapsedMilliseconds, response.StatusCode, body);
+				}
+				else
+				{
+					insertStopwatch.Stop();
+					Log.Information("Done Recording database insert {ElapsedMs}ms", insertStopwatch.ElapsedMilliseconds);
+					onSuccess?.Invoke();
+				}
 			}
 		}
 		catch (OperationCanceledException)

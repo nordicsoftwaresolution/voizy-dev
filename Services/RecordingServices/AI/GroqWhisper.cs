@@ -39,11 +39,20 @@ public sealed class GroqWhisper
 			Log.Information("Start recording transcription");
 			var sw = Stopwatch.StartNew();
 
-			using var form = new MultipartFormDataContent();
-			form.Add(new StringContent(audioUrl), "url");
-			form.Add(new StringContent(ModelValue), "model");
-			form.Add(new StringContent(ResponseFormatValue), "response_format");
-			form.Add(new StringContent(LanguageValue), "language");
+			MultipartFormDataContent form;
+			try
+			{
+				form = new MultipartFormDataContent();
+				form.Add(new StringContent(audioUrl), "url");
+				form.Add(new StringContent(ModelValue), "model");
+				form.Add(new StringContent(ResponseFormatValue), "response_format");
+				form.Add(new StringContent(LanguageValue), "language");
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to create multipart form data for transcription. AudioUrl: {AudioUrl}", audioUrl);
+				return null;
+			}
 
 			Log.Debug("Groq transcription request - URL: {Url}, Audio URL: {AudioUrl}", GroqTranscriptionUrl, audioUrl);
 
@@ -54,7 +63,16 @@ public sealed class GroqWhisper
 			request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ApiKey);
 
 			using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-			var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+			string content;
+			try
+			{
+				content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to read Groq transcription response content. StatusCode: {StatusCode}", response.StatusCode);
+				return null;
+			}
 
 			if (!response.IsSuccessStatusCode)
 			{
@@ -63,11 +81,33 @@ public sealed class GroqWhisper
 				return null;
 			}
 
-			var parsed = JsonSerializer.Deserialize<TranscriptionResponse>(content);
-			var transcriptionText = parsed?.Text ?? string.Empty;
+			TranscriptionResponse? parsed;
+			try
+			{
+				parsed = JsonSerializer.Deserialize<TranscriptionResponse>(content);
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to parse Groq transcription response JSON. ContentLength: {Length}", content?.Length ?? 0);
+				return null;
+			}
+
+			string transcriptionText;
+			try
+			{
+				transcriptionText = parsed?.Text ?? string.Empty;
+				if (string.IsNullOrEmpty(transcriptionText))
+				{
+					Log.Warning("Groq transcription returned empty text. HasError: {HasError}", parsed?.Error != null);
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to extract transcription text from response. HasParsedResponse: {HasResponse}", parsed != null);
+				return null;
+			}
 
 			Log.Information("Done recording transcription {ElapsedMs}ms", sw.ElapsedMilliseconds);
-	
 
 			return transcriptionText;
 		}

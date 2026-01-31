@@ -46,31 +46,51 @@ namespace maui_blazor_template.Services.RecordingServices.Database
                 // Upload file to Supabase storage
                 var uploadUrl = $"{SupabaseUrl}/storage/v1/object/{BucketName}/{objectKey}";
 
-                using var fileStream = File.OpenRead(filePath);
-                using var content = new StreamContent(fileStream);
-                content.Headers.ContentType = new MediaTypeHeaderValue("audio/flac");
-
-                using var uploadRequest = new HttpRequestMessage(HttpMethod.Post, uploadUrl)
+                using (FileStream fileStream = File.OpenRead(filePath))
                 {
-                    Content = content
-                };
-                uploadRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", SupabaseApiKey);
-                uploadRequest.Headers.Add("x-upsert", "true");
+                    using var content = new StreamContent(fileStream);
+                    content.Headers.ContentType = new MediaTypeHeaderValue("audio/flac");
 
-                using var uploadResponse = await HttpClient.SendAsync(uploadRequest, cancellationToken).ConfigureAwait(false);
+                    using var uploadRequest = new HttpRequestMessage(HttpMethod.Post, uploadUrl)
+                    {
+                        Content = content
+                    };
+                    uploadRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", SupabaseApiKey);
+                    uploadRequest.Headers.Add("x-upsert", "true");
 
-                if (!uploadResponse.IsSuccessStatusCode)
-                {
-                    var errorContent = await uploadResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                    Log.Error("Audio bucket upload failed. Status: {Status}, Body: {Body}", uploadResponse.StatusCode, errorContent);
-                    return null;
+                    using var uploadResponse = await HttpClient.SendAsync(uploadRequest, cancellationToken).ConfigureAwait(false);
+
+                    if (!uploadResponse.IsSuccessStatusCode)
+                    {
+                        string errorContent;
+                        try
+                        {
+                            errorContent = await uploadResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Error(ex, "Failed to read upload error response content. StatusCode: {StatusCode}", uploadResponse.StatusCode);
+                            return null;
+                        }
+                        Log.Error("Audio bucket upload failed. Status: {Status}, Body: {Body}", uploadResponse.StatusCode, errorContent);
+                        return null;
+                    }
                 }
 
                 // Generate signed URL (5 minutes expiry)
                 var signedUrlRequest = $"{SupabaseUrl}/storage/v1/object/sign/{BucketName}/{objectKey}";
 
                 var signedUrlBody = new { expiresIn = 300 };
-                var signedUrlJson = JsonSerializer.Serialize(signedUrlBody);
+                string signedUrlJson;
+                try
+                {
+                    signedUrlJson = JsonSerializer.Serialize(signedUrlBody);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Failed to serialize signed URL request body");
+                    return null;
+                }
 
                 using var signedUrlHttpRequest = new HttpRequestMessage(HttpMethod.Post, signedUrlRequest)
                 {
@@ -82,29 +102,66 @@ namespace maui_blazor_template.Services.RecordingServices.Database
 
                 if (!signedUrlResponse.IsSuccessStatusCode)
                 {
-                    var errorContent = await signedUrlResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                    string errorContent;
+                    try
+                    {
+                        errorContent = await signedUrlResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error(ex, "Failed to read signed URL error response content. StatusCode: {StatusCode}", signedUrlResponse.StatusCode);
+                        return null;
+                    }
                     Log.Error("Signed URL generation failed. Status: {Status}, Body: {Body}", signedUrlResponse.StatusCode, errorContent);
                     return null;
                 }
 
-                var signedUrlContent = await signedUrlResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                var signedUrlResponseObj = JsonSerializer.Deserialize<SignedUrlResponse>(signedUrlContent);
+                string signedUrlContent;
+                try
+                {
+                    signedUrlContent = await signedUrlResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Failed to read signed URL response content. StatusCode: {StatusCode}", signedUrlResponse.StatusCode);
+                    return null;
+                }
+
+                SignedUrlResponse? signedUrlResponseObj;
+                try
+                {
+                    signedUrlResponseObj = JsonSerializer.Deserialize<SignedUrlResponse>(signedUrlContent);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Failed to parse signed URL response JSON. ContentLength: {Length}", signedUrlContent?.Length ?? 0);
+                    return null;
+                }
 
                 if (signedUrlResponseObj?.SignedUrl == null)
                 {
-                    Log.Error("Failed to parse signed URL response");
+                    Log.Error("Signed URL response missing signedURL field. ResponseKeys: {Keys}",
+                        signedUrlResponseObj?.GetType().GetProperties().Select(p => p.Name) ?? Array.Empty<string>());
                     return null;
                 }
 
                 // Fix the signed URL path - handle both full URLs and relative paths
-                var signedUrl = signedUrlResponseObj.SignedUrl ?? "";
-                var fullSignedUrl = signedUrl.StartsWith("http")
-                    ? signedUrl.Replace("/object/sign/", "/storage/v1/object/sign/")
-                    : $"{SupabaseUrl}{signedUrl.Replace("/object/sign/", "/storage/v1/object/sign/")}";
+                try
+                {
+                    var signedUrl = signedUrlResponseObj.SignedUrl ?? "";
+                    var fullSignedUrl = signedUrl.StartsWith("http")
+                        ? signedUrl.Replace("/object/sign/", "/storage/v1/object/sign/")
+                        : $"{SupabaseUrl}{signedUrl.Replace("/object/sign/", "/storage/v1/object/sign/")}";
 
-                Log.Information("Done Audio Bucket Upload {ElapsedMs}ms", sw.ElapsedMilliseconds);
+                    Log.Information("Done Audio Bucket Upload {ElapsedMs}ms", sw.ElapsedMilliseconds);
 
-                return fullSignedUrl;
+                    return fullSignedUrl;
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Failed to construct full signed URL. RawSignedUrl: {RawUrl}", signedUrlResponseObj.SignedUrl);
+                    return null;
+                }
             }
             catch (OperationCanceledException)
             {

@@ -38,7 +38,17 @@ namespace maui_blazor_template.Services;
 		try
 		{
 			// Get authenticated access token for RLS
-			var accessToken = await _authentication.GetAccessTokenAsync();
+			string? accessToken;
+			try
+			{
+				accessToken = await _authentication.GetAccessTokenAsync();
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to get access token for recording select");
+				return (Array.Empty<RecordingRow>(), 0);
+			}
+
 			if (string.IsNullOrEmpty(accessToken))
 			{
 				Log.Warning("No authenticated session available for recording select");
@@ -56,13 +66,31 @@ namespace maui_blazor_template.Services;
 			using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
 			if (!response.IsSuccessStatusCode)
 			{
-				var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+				string body;
+				try
+				{
+					body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+				}
+				catch (Exception ex)
+				{
+					Log.Error(ex, "Failed to read recording select error response content. StatusCode: {StatusCode}", response.StatusCode);
+					return (Array.Empty<RecordingRow>(), 0);
+				}
 				Log.Warning("Recording calls select failed. Status: {Status}, Body: {Body}", response.StatusCode, body);
 				return (Array.Empty<RecordingRow>(), 0);
 			}
 
 			await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-			var rows = await JsonSerializer.DeserializeAsync<List<SupabaseRecordingRow>>(stream, JsonOptions, cancellationToken).ConfigureAwait(false);
+			List<SupabaseRecordingRow>? rows;
+			try
+			{
+				rows = await JsonSerializer.DeserializeAsync<List<SupabaseRecordingRow>>(stream, JsonOptions, cancellationToken).ConfigureAwait(false);
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to deserialize recording rows JSON");
+				return (Array.Empty<RecordingRow>(), 0);
+			}
 
 			var totalCount = 0;
 			// Try to get count from content-range header
@@ -141,17 +169,36 @@ namespace maui_blazor_template.Services;
 		try
 		{
 			// Get authenticated access token for RLS
-			var accessToken = await _authentication.GetAccessTokenAsync();
+			string? accessToken;
+			try
+			{
+				accessToken = await _authentication.GetAccessTokenAsync();
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to get access token for recording detail select. Id: {Id}", id);
+				return null;
+			}
+
 			if (string.IsNullOrEmpty(accessToken))
 			{
-				Log.Warning("No authenticated session available for recording detail select");
+				Log.Warning("No authenticated session available for recording detail select. Id: {Id}", id);
 				return null;
 			}
 
 			// Call the RPC function get_saved_recording
 			var url = $"{SupabaseUrl}/rest/v1/rpc/get_saved_recording";
 			var requestBody = new { p_recording_id = long.Parse(id), p_device_id = _userData.DeviceId };
-			var jsonContent = JsonSerializer.Serialize(requestBody, JsonOptions);
+			string jsonContent;
+			try
+			{
+				jsonContent = JsonSerializer.Serialize(requestBody, JsonOptions);
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to serialize recording detail request body. Id: {Id}", id);
+				return null;
+			}
 
 			using var request = new HttpRequestMessage(HttpMethod.Post, url);
 			request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
@@ -161,13 +208,31 @@ namespace maui_blazor_template.Services;
 			using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
 			if (!response.IsSuccessStatusCode)
 			{
-				var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+				string body;
+				try
+				{
+					body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+				}
+				catch (Exception ex)
+				{
+					Log.Error(ex, "Failed to read recording detail error response content. Id: {Id}, StatusCode: {StatusCode}", id, response.StatusCode);
+					return null;
+				}
 				Log.Warning("Get recording by ID failed. Status: {Status}, Body: {Body}", response.StatusCode, body);
 				return null;
 			}
 
 			await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-			var row = await JsonSerializer.DeserializeAsync<SupabaseRecordingDetail>(stream, JsonOptions, cancellationToken).ConfigureAwait(false);
+			SupabaseRecordingDetail? row;
+			try
+			{
+				row = await JsonSerializer.DeserializeAsync<SupabaseRecordingDetail>(stream, JsonOptions, cancellationToken).ConfigureAwait(false);
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to deserialize recording detail JSON. Id: {Id}", id);
+				return null;
+			}
 
 			if (row is null)
 			{

@@ -78,7 +78,15 @@ namespace maui_blazor_template.Services.RecordingServices
             try
             {
                 // Stop audio capture
-                await audioCapture.StopAsync();
+                try
+                {
+                    await audioCapture.StopAsync();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Failed to stop audio capture during pipeline shutdown");
+                    // Continue with cleanup even if stop fails
+                }
 
                 // Generate output filename
                 var timestamp = DateTime.Now.ToString("dd-MM-yyyy-HH-mm-ss");
@@ -91,17 +99,26 @@ namespace maui_blazor_template.Services.RecordingServices
                 string? audioSignedUrl = null;
                 if (audioCapture.TempSystemPath != null && audioCapture.TempMicrophonePath != null)
                 {
-                    mixedAudioPath = await AudioMixing.MixAudioFilesAsync(
-                        audioCapture.TempSystemPath,
-                        audioCapture.TempMicrophonePath,
-                        outputFileName,
-                        _settings);
-
-                    // Upload to bucket and get signed URL
-                    if (mixedAudioPath != null && File.Exists(mixedAudioPath))
+                    try
                     {
-                        var bucketUpload = new AudioBucketUpload();
-                        audioSignedUrl = await bucketUpload.UploadFileAndGetSignedUrlAsync(mixedAudioPath);
+                        mixedAudioPath = await AudioMixing.MixAudioFilesAsync(
+                            audioCapture.TempSystemPath,
+                            audioCapture.TempMicrophonePath,
+                            outputFileName,
+                            _settings);
+
+                        // Upload to bucket and get signed URL
+                        if (mixedAudioPath != null && File.Exists(mixedAudioPath))
+                        {
+                            var bucketUpload = new AudioBucketUpload();
+                            audioSignedUrl = await bucketUpload.UploadFileAndGetSignedUrlAsync(mixedAudioPath);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error(ex, "Failed to mix and upload audio files. SystemPath: {SystemPath}, MicrophonePath: {MicrophonePath}",
+                            audioCapture.TempSystemPath, audioCapture.TempMicrophonePath);
+                        // Continue processing even if upload fails - transcription might still work
                     }
 
                     // Call success callback
@@ -112,7 +129,16 @@ namespace maui_blazor_template.Services.RecordingServices
                 if (audioSignedUrl != null)
                 {
                     var groqWhisper = new maui_blazor_template.Services.RecordingServices.AI.GroqWhisper();
-                    var transcription = await groqWhisper.TranscribeAsync(audioSignedUrl);
+                    string? transcription;
+                    try
+                    {
+                        transcription = await groqWhisper.TranscribeAsync(audioSignedUrl);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error(ex, "Failed to transcribe audio. SignedUrl: {SignedUrl}", audioSignedUrl);
+                        transcription = null;
+                    }
 
                     if (!string.IsNullOrEmpty(transcription))
                     {
@@ -121,38 +147,54 @@ namespace maui_blazor_template.Services.RecordingServices
                         var planExtraction = new PlanExtraction();
                         var symptomsExtraction = new SymptomsExtraction();
 
-                        var contactCauseTask = contactCause.ExtractContactCauseAsync(transcription, recordingTemplate);
-                        var planExtractionTask = planExtraction.ExtractPlanAsync(transcription, recordingTemplate);
-                        var symptomsExtractionTask = symptomsExtraction.ExtractSymptomsAsync(transcription, recordingTemplate);
+                        var contactCauseTask = Task.Run(() => contactCause.ExtractContactCauseAsync(transcription, recordingTemplate));
+                        var planExtractionTask = Task.Run(() => planExtraction.ExtractPlanAsync(transcription, recordingTemplate));
+                        var symptomsExtractionTask = Task.Run(() => symptomsExtraction.ExtractSymptomsAsync(transcription, recordingTemplate));
 
                         // Wait for all AI processing to complete
                         await Task.WhenAll(contactCauseTask, planExtractionTask, symptomsExtractionTask);
 
-                        var contactCauseResult = await contactCauseTask;
-                        var planExtractionResult = await planExtractionTask;
-                        var symptomsExtractionResult = await symptomsExtractionTask;
+                        string? contactCauseResult = null, planExtractionResult = null, symptomsExtractionResult = null;
+
+                        try { contactCauseResult = await contactCauseTask; }
+                        catch (Exception ex) { Log.Error(ex, "Failed to extract contact cause from transcription"); }
+
+                        try { planExtractionResult = await planExtractionTask; }
+                        catch (Exception ex) { Log.Error(ex, "Failed to extract plan from transcription"); }
+
+                        try { symptomsExtractionResult = await symptomsExtractionTask; }
+                        catch (Exception ex) { Log.Error(ex, "Failed to extract symptoms from transcription"); }
 
                         // Save everything to database in one insert
                         var databaseInsert = new DatabaseInsert(_authentication, _userData, _profileData);
-                        await databaseInsert.InsertRecordingAsync(
-                            transcription,
-                            contactCauseResult,
-                            symptomsExtractionResult,
-                            planExtractionResult,
-                            recordingLength,
-                            recordingName,
-                            recordingTemplate,
-                            () => {
-                                // Log total pipeline time when database insert completes
-                                pipelineStopwatch.Stop();
-                                Log.Information("------>Done Recording Pipeline {ElapsedMs}ms<------", pipelineStopwatch.ElapsedMilliseconds);
+                        try
+                        {
+                            await databaseInsert.InsertRecordingAsync(
+                                transcription,
+                                contactCauseResult,
+                                symptomsExtractionResult,
+                                planExtractionResult,
+                                recordingLength,
+                                recordingName,
+                                recordingTemplate,
+                                () => {
+                                    // Log total pipeline time when database insert completes
+                                    pipelineStopwatch.Stop();
+                                    Log.Information("----------------->Done Recording Pipeline {ElapsedMs}ms<----------------", pipelineStopwatch.ElapsedMilliseconds);
 
-                                // Clean up the local mixed audio file and any related temp files after database insert (only if save mode is disabled)
-                                CleanupMixedAudioFile(mixedAudioPath, _settings);
+                                    // Clean up the local mixed audio file and any related temp files after database insert (only if save mode is disabled)
+                                    CleanupMixedAudioFile(mixedAudioPath, _settings);
 
-                                onSuccess?.Invoke();
-                            }
-                        );
+                                    onSuccess?.Invoke();
+                                }
+                            );
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Error(ex, "Failed to save recording to database. TranscriptionLength: {Length}, HasContactCause: {HasContactCause}, HasPlan: {HasPlan}, HasSymptoms: {HasSymptoms}",
+                                transcription?.Length ?? 0, !string.IsNullOrEmpty(contactCauseResult), !string.IsNullOrEmpty(planExtractionResult), !string.IsNullOrEmpty(symptomsExtractionResult));
+                            throw;
+                        }
                     }
                     else
                     {
@@ -232,12 +274,23 @@ namespace maui_blazor_template.Services.RecordingServices
 
         public async ValueTask DisposeAsync()
         {
-            if (audioCapture != null)
+            try
             {
-                await audioCapture.DisposeAsync();
-                audioCapture = null;
+                if (audioCapture != null)
+                {
+                    await audioCapture.DisposeAsync();
+                    audioCapture = null;
+                }
             }
-            isRecording = false;
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to dispose audio capture resources");
+                // Don't rethrow - disposal errors shouldn't break the app
+            }
+            finally
+            {
+                isRecording = false;
+            }
         }
     }
 }

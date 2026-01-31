@@ -9,7 +9,7 @@ namespace maui_blazor_template.Services.RecordingServices.AI;
 
 public sealed class SymptomsExtraction
 {
-    private const string ApiKey = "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";
+    private const string ApiKey = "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";
     private const string OpenAIBaseUrl = "https://api.openai.com/v1";
     private const string ChatCompletionsEndpoint = "/chat/completions";
     private const string ModelName = "gpt-4o-mini";
@@ -110,10 +110,29 @@ Du är en professionell journalförfattare som sammanfattar ett samtal mellan sj
 
             using var httpRequest = new HttpRequestMessage(HttpMethod.Post, OpenAIEndpoint);
             httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ApiKey);
-            httpRequest.Content = new StringContent(JsonSerializer.Serialize(request), Encoding.UTF8, "application/json");
+            string requestJson;
+            try
+            {
+                requestJson = JsonSerializer.Serialize(request);
+                httpRequest.Content = new StringContent(requestJson, Encoding.UTF8, "application/json");
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to serialize OpenAI request. TranscriptionLength: {Length}", transcriptionText.Length);
+                return null;
+            }
 
             using var response = await Http.SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
-            var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            string content;
+            try
+            {
+                content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to read OpenAI response content. StatusCode: {StatusCode}", response.StatusCode);
+                return null;
+            }
 
             if (!response.IsSuccessStatusCode)
             {
@@ -121,11 +140,35 @@ Du är en professionell journalförfattare som sammanfattar ett samtal mellan sj
                 return null;
             }
 
-            var parsed = JsonSerializer.Deserialize<ChatCompletionResponse>(content);
-            var result = parsed?.Choices?.FirstOrDefault()?.Message?.Content?.Trim();
+            ChatCompletionResponse? parsed;
+            try
+            {
+                parsed = JsonSerializer.Deserialize<ChatCompletionResponse>(content);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to parse OpenAI response JSON. ContentLength: {Length}", content?.Length ?? 0);
+                return null;
+            }
+
+            string? result;
+            try
+            {
+                result = parsed?.Choices?.FirstOrDefault()?.Message?.Content?.Trim();
+                if (string.IsNullOrEmpty(result))
+                {
+                    Log.Warning("Symptoms extraction returned empty result. ResponseChoices: {ChoicesCount}",
+                        parsed?.Choices?.Count ?? 0);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to extract result from OpenAI response. HasChoices: {HasChoices}, ChoicesCount: {Count}",
+                    parsed?.Choices != null, parsed?.Choices?.Count ?? 0);
+                return null;
+            }
 
             Log.Information("Done symptoms extraction {ElapsedMs}ms", sw.ElapsedMilliseconds);
-        
 
             return result;
         }
