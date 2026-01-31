@@ -18,7 +18,7 @@ public partial class App : Microsoft.Maui.Controls.Application
 #if DEBUG
 	public const string AppTitle = "Voizy Go Debug";
 #else
-	public const string AppTitle = "Voizy Go";
+	public const string AppTitle = "Voizy Dev";
 #endif
 
 	private readonly IServiceProvider _serviceProvider;

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 #if WINDOWS
 using NAudio.Wave;
 #endif
+using maui_blazor_template;
 
 namespace maui_blazor_template.Services;
 
@@ -47,7 +48,8 @@ public sealed class AudioCapture : IDisposable
 		_recordingDirectory = Path.Combine(Directory.GetCurrentDirectory(), "Recordings");
 #else
 		// For MSIX/production, use app data folder which is allowed
-		_recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Voizy", "publish");
+		var appTitle = App.AppTitle.Replace(" ", "-"); // Use ApplicationTitle from csproj, make filesystem-safe
+		_recordingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), appTitle, "Recordings");
 #endif
 
 		Directory.CreateDirectory(_recordingDirectory);

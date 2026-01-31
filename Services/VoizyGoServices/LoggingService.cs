@@ -85,7 +85,11 @@ public sealed class SupabaseLogUploadSink : ILogEventSink
             _lastUploadUtc = DateTime.UtcNow;
 
             var logDate = DateTime.Now.ToString("dd-MM-yyyy");
+#if DEBUG
             var logFilePath = Path.Combine(_logDirectory, $"{_safeAppTitle}-{_buildType}-{logDate}.txt");
+#else
+            var logFilePath = Path.Combine(_logDirectory, $"{_safeAppTitle}-{logDate}.txt");
+#endif
 
             if (!File.Exists(logFilePath))
             {
@@ -101,7 +105,11 @@ public sealed class SupabaseLogUploadSink : ILogEventSink
             var jwtInfo = TryReadJwtInfo(accessToken);
 
             var userIdForFilename = userId ?? "unknown";
+#if DEBUG
             var objectPath = $"{_safeAppTitle}/{_safeAppTitle}-{_buildType}-{userIdForFilename}-{logDate}.txt";
+#else
+            var objectPath = $"{_safeAppTitle}/{_safeAppTitle}-{userIdForFilename}-{logDate}.txt";
+#endif
             var encodedObjectPath = string.Join("/", objectPath.Split('/').Select(Uri.EscapeDataString));
             var uploadUrl = $"{SupabaseUrl}/storage/v1/object/{SupabaseBucketName}/{encodedObjectPath}";
 
@@ -214,8 +222,10 @@ public static class LoggingService
 
 #if DEBUG
             var buildType = "debug";
+            var fileNameTemplate = $"{safeAppTitle}-{buildType}-{{0}}.txt";
 #else
             var buildType = "production";
+            var fileNameTemplate = $"{safeAppTitle}-{{0}}.txt";
 #endif
 
             // Configure Serilog with custom date formatting
@@ -226,7 +236,7 @@ public static class LoggingService
                 .Enrich.FromLogContext()
                 .Enrich.With(new DateEnricher())
                 .WriteTo.Map("LogDate", (date, wt) => wt.File(
-                    path: Path.Combine(logDirectory, $"{safeAppTitle}-{buildType}-{date}.txt"),
+                    path: Path.Combine(logDirectory, string.Format(fileNameTemplate, date)),
                     retainedFileCountLimit: 30,
                     outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} {Level:u3}] {Message:lj}{NewLine}{Exception}"),
                     sinkMapCountLimit: 30)
@@ -261,8 +271,10 @@ public static class LoggingService
 
 #if DEBUG
             var buildType = "debug";
+            var fileNameTemplate = $"{safeAppTitle}-{buildType}-{{0}}.txt";
 #else
             var buildType = "production";
+            var fileNameTemplate = $"{safeAppTitle}-{{0}}.txt";
 #endif
 
             // Calculate yesterday's date
@@ -270,7 +282,7 @@ public static class LoggingService
             var yesterdayDate = yesterday.ToString("dd-MM-yyyy");
 
             // Construct the log filename for yesterday
-            var yesterdayLogFilePath = Path.Combine(logDirectory, $"{safeAppTitle}-{buildType}-{yesterdayDate}.txt");
+            var yesterdayLogFilePath = Path.Combine(logDirectory, string.Format(fileNameTemplate, yesterdayDate));
 
             if (!File.Exists(yesterdayLogFilePath))
             {
@@ -342,6 +354,10 @@ public static class LoggingService
         return string.IsNullOrWhiteSpace(sanitized) ? "app" : sanitized;
     }
 }
+
+
+
+
 
 
 

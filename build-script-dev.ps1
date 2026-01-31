@@ -1,5 +1,25 @@
 $ErrorActionPreference = "Stop"
 
+
+
+
+
+
+# Configuration
+$configuration = "Release"
+$frameworkWin = "net9.0-windows10.0.19041.0"
+$appName = "Voizy-Dev"
+$appId = "Voizy-Dev"
+$exeName = "Voizy-Dev-Setup.exe"
+$appVersion = 48
+# App.xaml.cs
+# csproj
+
+# ============================================================================
+
+
+
+
 # Timing infrastructure
 $scriptStartTime = [System.Diagnostics.Stopwatch]::StartNew()
 $stepTimings = @{}
@@ -16,19 +36,6 @@ function Stop-StepTimer($stepName) {
         Write-Host "✅ Completed: $stepName in $($elapsed.TotalSeconds.ToString("F2"))s" -ForegroundColor Green
     }
 }
-
-
-
-
-# Configuration
-$configuration = "Release"
-$frameworkWin = "net9.0-windows10.0.19041.0"
-$appName = "Voizy-Dev"
-$appId = "Voizy-Dev"
-$exeName = "Voizy-Dev-Setup.exe"
-$appVersion = 44
-
-# ============================================================================
 
 # Get project directory and name (needed early for logging service update)
 $projectDir = Split-Path $MyInvocation.MyCommand.Path
@@ -290,6 +297,10 @@ Write-Host "• Creates Start Menu shortcuts"
 Write-Host "• Adds uninstall entry in Windows Settings"
 Write-Host "• Auto-updates support (for future releases)"
 Write-Host "• Works on any Windows 10/11 machine (requires .NET 9.0)"
+
+
+
+
 
 
 
