@@ -38,7 +38,7 @@ public sealed class ProfileData
             // First try to load from SecureStorage
             if (await TryLoadFromSecureStorageAsync())
             {
-                Log.Information("Profile data loaded from SecureStorage");
+             
                 return;
             }
 

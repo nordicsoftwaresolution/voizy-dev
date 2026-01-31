@@ -39,7 +39,7 @@ public class UpdateService
 
         try
         {
-            Log.Information("Checking for latest release from GitHub...");
+          
 
             var releases = await _httpClient.GetFromJsonAsync<GitHubRelease[]>(
                 "https://api.github.com/repos/nordicsoftwaresolution/voizy-dev/releases");

@@ -19,7 +19,7 @@ public static class MauiProgram
 
 		// Log app starting as early as possible
 		Log.Information("--------------------------------------------> App starting <--------------------------------------------");
-		Log.Information("PID: {PID}", Environment.ProcessId);
+		
 #if DEBUG
 		Log.Information("Build configuration: DEBUG");
 #else

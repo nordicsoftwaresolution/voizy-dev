@@ -30,7 +30,7 @@
 
         <!-- Versions -->
         <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
-        <ApplicationVersion>48</ApplicationVersion>
+        <ApplicationVersion>50</ApplicationVersion>
 
         <!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
         <WindowsPackageType>None</WindowsPackageType>
@@ -95,6 +95,8 @@
     </ItemGroup>
 
 </Project>
+
+
 
 
 

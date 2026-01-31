@@ -11,7 +11,7 @@ $frameworkWin = "net9.0-windows10.0.19041.0"
 $appName = "Voizy-Dev"
 $appId = "Voizy-Dev"
 $exeName = "Voizy-Dev-Setup.exe"
-$appVersion = 48
+$appVersion = 50
 # App.xaml.cs
 # csproj
 
@@ -297,6 +297,8 @@ Write-Host "• Creates Start Menu shortcuts"
 Write-Host "• Adds uninstall entry in Windows Settings"
 Write-Host "• Auto-updates support (for future releases)"
 Write-Host "• Works on any Windows 10/11 machine (requires .NET 9.0)"
+
+
 
 
 

@@ -94,7 +94,7 @@ public partial class App : Microsoft.Maui.Controls.Application
 			var mauiWin = Microsoft.Maui.Controls.Application.Current?.Windows?.FirstOrDefault();
 			if (mauiWin?.Handler?.PlatformView is Microsoft.UI.Xaml.Window winuiWindow) {
 				var hWnd = WindowNative.GetWindowHandle(winuiWindow);
-				Log.Information("HWND: 0x{HWnd:X}", hWnd.ToInt64());
+				//Log.Information("HWND: 0x{HWnd:X}", hWnd.ToInt64());
 			}
 		};
 #endif
