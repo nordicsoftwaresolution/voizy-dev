@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 $configuration = "Release"
 $frameworkWin = "net9.0-windows10.0.19041.0"
 $exeName = "Voizy-Dev-Setup.exe"
-$appVersion = 71
+$appVersion = 1
 
 $appName = "Voizy-Dev"
 $appTitleAppXamlCs = "Voizy Dev"
@@ -114,6 +114,13 @@ Set-Content $csprojPath $csprojContent
 Write-Host "Updated csproj with ApplicationTitle: $ApplicationTitleCsproj" -ForegroundColor Green
 Write-Host "Updated csproj with DisplayName: $DisplayNameCsproj" -ForegroundColor Green
 Write-Host "Updated csproj with ApplicationId: $ApplicationIdCsproj" -ForegroundColor Green
+
+# Update UpdateService.cs with correct repo URLs
+$updateServicePath = Join-Path $projectDir "Services\UpdateService.cs"
+$updateServiceContent = Get-Content $updateServicePath -Raw
+$updateServiceContent = $updateServiceContent -replace 'nordicsoftwaresolution/voizy-dev', "nordicsoftwaresolution/$githubRepoName"
+Set-Content $updateServicePath $updateServiceContent
+Write-Host "Updated UpdateService.cs with repo: $githubRepoName" -ForegroundColor Green
 
 # Update Package.appxmanifest with application properties
 $appxManifestPath = Join-Path $projectDir "Platforms\Windows\Package.appxmanifest"
@@ -302,8 +309,8 @@ Stop-StepTimer "Create Velopack Installer"
 Start-StepTimer "Create GitHub Release"
 
 # Create GitHub release
-$tagName = "$releaseTagPrefix$appVersion"
-$releaseTitle = "$releaseTitlePrefix$appVersion"
+$tagName = "v1.0.0.$appVersion"
+$releaseTitle = "Voizy Dev v1.0.0.$appVersion"
 $repoName = "$githubRepoOwner/$githubRepoName"
 
 Write-Host "Creating GitHub release..." -ForegroundColor Yellow

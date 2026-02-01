@@ -29,7 +29,7 @@ public class UpdateService
         _httpClient.DefaultRequestHeaders.Add("User-Agent", "Voizy-App");
 
         // Initialize Velopack UpdateManager with GitHub releases URL
-        string repoUrl = "https://github.com/nordicsoftwaresolution/voizy-dev/releases/latest/download/";
+        string repoUrl = "https://github.com/nordicsoftwaresolution/voizy/releases/latest/download/";
         _updateManager = new UpdateManager(repoUrl);
     }
 
@@ -42,7 +42,7 @@ public class UpdateService
           
 
             var releases = await _httpClient.GetFromJsonAsync<GitHubRelease[]>(
-                "https://api.github.com/repos/nordicsoftwaresolution/voizy-dev/releases");
+                "https://api.github.com/repos/nordicsoftwaresolution/voizy/releases");
 
             if (releases?.Length > 0)
             {
@@ -98,8 +98,7 @@ public class UpdateService
             if (Version.TryParse(latestVersionStr, out var latestVersion) &&
                 Version.TryParse(currentVersionStr, out var currentVer))
             {
-                // Handle version format differences
-                // GitHub tag "1.0.22" should equal app version "1.0.0.22"
+                // Both GitHub tags and app versions now use the same 4-part format
                 var isEqual = AreVersionsEqual(latestVersionStr, currentVersionStr);
                 if (isEqual)
                 {
@@ -199,3 +198,7 @@ public class UpdateInfo
     public string Version { get; set; } = "";
     public string CurrentVersion { get; set; } = "";
 }
+
+
+
+
