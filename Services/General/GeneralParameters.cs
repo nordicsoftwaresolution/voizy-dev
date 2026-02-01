@@ -14,6 +14,7 @@ public sealed class GeneralParameters
 
 	// SecureStorage keys
 	private const string OpenAiKeyStorageKey = "openai_key";
+	private const string GroqKeyStorageKey = "groq_key";
 
 	private static readonly HttpClient Http = new()
 	{
@@ -29,7 +30,7 @@ public sealed class GeneralParameters
 	{
 		try
 		{
-			var url = $"{SupabaseUrl}{TablePath}?select=open_ai_key";
+			var url = $"{SupabaseUrl}{TablePath}?select=open_ai_key,groq_key";
 
 			using var request = new HttpRequestMessage(HttpMethod.Get, url);
 			request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ApiKey);
@@ -61,6 +62,16 @@ public sealed class GeneralParameters
 			{
 				Log.Warning("OpenAI Key retrieved but was empty or null");
 			}
+
+			var groqKey = rows[0].GroqKey;
+			if (!string.IsNullOrEmpty(groqKey))
+			{
+				await SecureStorage.SetAsync(GroqKeyStorageKey, groqKey);
+			}
+			else
+			{
+				Log.Warning("Groq Key retrieved but was empty or null");
+			}
 		}
 		catch (Exception ex)
 		{
@@ -82,9 +93,26 @@ public sealed class GeneralParameters
 		}
 	}
 
+	public async Task<string?> GetGroqKeyAsync()
+	{
+		try
+		{
+			var key = await SecureStorage.GetAsync(GroqKeyStorageKey);
+			return key;
+		}
+		catch (Exception ex)
+		{
+			Log.Error(ex, "Failed to retrieve Groq key from SecureStorage");
+			return null;
+		}
+	}
+
 	private sealed class SupabaseGeneralParametersRow
 	{
 		[JsonPropertyName("open_ai_key")]
 		public string? OpenAiKey { get; init; }
+
+		[JsonPropertyName("groq_key")]
+		public string? GroqKey { get; init; }
 	}
 }

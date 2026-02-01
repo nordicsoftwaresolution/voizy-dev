@@ -4,12 +4,12 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Maui.Storage;
 
 namespace maui_blazor_template.Services.MeetingRecordingServices.AI;
 
 public sealed class MeetingOpenAiActionsDecisions
 {
-    private const string ApiKey = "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";
     private const string OpenAIBaseUrl = "https://api.openai.com/v1";
     private const string ChatCompletionsEndpoint = "/chat/completions";
     private const string ModelName = "gpt-4o-mini";
@@ -17,6 +17,7 @@ public sealed class MeetingOpenAiActionsDecisions
     private const int RequestTimeoutMinutes = 5;
     private const double Temperature = 0;
     private const double TopP = 1;
+    private const string OpenAiKeyStorageKey = "openai_key";
     private static readonly string OpenAIEndpoint = $"{OpenAIBaseUrl}{ChatCompletionsEndpoint}";
     private static readonly HttpClient Http = new()
     {
@@ -64,6 +65,19 @@ public sealed class MeetingOpenAiActionsDecisions
         [JsonPropertyName("message")] public ChatMessage Message { get; set; } = new();
     }
 
+    private static async Task<string?> GetOpenAiKeyAsync()
+    {
+        try
+        {
+            return await SecureStorage.GetAsync(OpenAiKeyStorageKey);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to retrieve OpenAI key from SecureStorage");
+            return null;
+        }
+    }
+
     public async Task<string?> ExtractActionsDecisionsAsync(string transcriptionText, string? recordingTemplate = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(transcriptionText))
@@ -90,8 +104,15 @@ public sealed class MeetingOpenAiActionsDecisions
                 TopP = TopP
             };
 
+            var apiKey = await GetOpenAiKeyAsync();
+            if (string.IsNullOrEmpty(apiKey))
+            {
+                Log.Error("OpenAI key not available from SecureStorage");
+                return null;
+            }
+
             using var httpRequest = new HttpRequestMessage(HttpMethod.Post, OpenAIEndpoint);
-            httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ApiKey);
+            httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
             httpRequest.Content = new StringContent(JsonSerializer.Serialize(request), Encoding.UTF8, "application/json");
 
             using var response = await Http.SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);

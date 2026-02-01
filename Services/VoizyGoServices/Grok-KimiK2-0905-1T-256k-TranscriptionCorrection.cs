@@ -4,14 +4,15 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Serilog;
+using Microsoft.Maui.Storage;
 
 namespace maui_blazor_template.Services;
 
 public sealed class Grok_KimiK2_0905_1T_256k_TranscriptionCorrection
 {
-	private const string ApiKey = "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";
 	private const string Model = "moonshotai/kimi-k2-instruct";
 	private const string Url = "https://api.groq.com/openai/v1/chat/completions";
+	private const string GroqKeyStorageKey = "groq_key";
 
 	private const string SystemPrompt = """
 #Du är en transkriptionsrättare som korrigerar output från AI transkriberingsmodellen Whisper.
@@ -62,6 +63,19 @@ Du är en del av en app där användare talar istället för att skriva. Använd
 		[JsonPropertyName("choices")] public List<Choice>? Choices { get; set; }
 	}
 
+	private static async Task<string?> GetGroqKeyAsync()
+	{
+		try
+		{
+			return await SecureStorage.GetAsync(GroqKeyStorageKey);
+		}
+		catch (Exception ex)
+		{
+			Log.Error(ex, "Failed to retrieve Groq key from SecureStorage");
+			return null;
+		}
+	}
+
 	public async Task<string?> CorrectAsync(string transcription, CancellationToken cancellationToken = default)
 	{
 		if (string.IsNullOrWhiteSpace(transcription))
@@ -89,12 +103,19 @@ Du är en del av en app där användare talar istället för att skriva. Använd
 				Stream = false
 			};
 
+			var groqKey = await GetGroqKeyAsync();
+			if (string.IsNullOrEmpty(groqKey))
+			{
+				Log.Error("Groq key not available from SecureStorage");
+				return transcription;
+			}
+
 			var json = JsonSerializer.Serialize(request);
 			using var httpRequest = new HttpRequestMessage(HttpMethod.Post, Url)
 			{
 				Content = new StringContent(json, Encoding.UTF8, "application/json")
 			};
-			httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ApiKey);
+			httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", groqKey);
 
 			using var response = await Http.SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
 			var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);

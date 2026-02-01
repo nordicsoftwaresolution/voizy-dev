@@ -2,13 +2,14 @@ using System.Diagnostics;
 using System.Text;
 using OpenAI.Chat;
 using Serilog;
+using Microsoft.Maui.Storage;
 
 namespace maui_blazor_template.Services;
 
 public sealed class OpenAiTranscriptionCorrection
 {
-	private const string ApiKey = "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";
 	private const string Model = "gpt-5-nano";
+	private const string OpenAiKeyStorageKey = "openai_key";
 
 	private const string SystemPrompt = """
 #Du är en transkriptionsrättare som korrigerar output från Whisper.
@@ -19,11 +20,37 @@ Du är en del av en app där användare talar istället för att skriva. Använd
 - Om allt är korrekt, returnera originaltexten.
 """;
 
-	private readonly ChatClient _chatClient;
+	private ChatClient? _chatClient;
 
-	public OpenAiTranscriptionCorrection()
+	private static async Task<string?> GetOpenAiKeyAsync()
 	{
-		_chatClient = new ChatClient(model: Model, apiKey: ApiKey);
+		try
+		{
+			return await SecureStorage.GetAsync(OpenAiKeyStorageKey);
+		}
+		catch (Exception ex)
+		{
+			Log.Error(ex, "Failed to retrieve OpenAI key from SecureStorage");
+			return null;
+		}
+	}
+
+	private async Task<ChatClient?> GetChatClientAsync()
+	{
+		if (_chatClient != null)
+		{
+			return _chatClient;
+		}
+
+		var apiKey = await GetOpenAiKeyAsync();
+		if (string.IsNullOrEmpty(apiKey))
+		{
+			Log.Error("OpenAI key not available from SecureStorage");
+			return null;
+		}
+
+		_chatClient = new ChatClient(model: Model, apiKey: apiKey);
+		return _chatClient;
 	}
 
 	public async Task<string?> CorrectAsync(string transcription, CancellationToken cancellationToken = default)
@@ -39,7 +66,14 @@ Du är en del av en app där användare talar istället för att skriva. Använd
 			Log.Information("Start OpenAI correction");
 			var sw = Stopwatch.StartNew();
 
-			var completion = await _chatClient.CompleteChatAsync(
+			var chatClient = await GetChatClientAsync();
+			if (chatClient == null)
+			{
+				Log.Error("Failed to initialize OpenAI ChatClient");
+				return transcription;
+			}
+
+			var completion = await chatClient.CompleteChatAsync(
 				new ChatMessage[]
 				{
 					new SystemChatMessage(SystemPrompt),

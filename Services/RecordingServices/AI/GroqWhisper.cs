@@ -4,16 +4,17 @@ using System.Linq;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Maui.Storage;
 
 namespace maui_blazor_template.Services.RecordingServices.AI;
 
 public sealed class GroqWhisper
 {
-	private const string ApiKey = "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";
 	private const string GroqTranscriptionUrl = "https://api.groq.com/openai/v1/audio/transcriptions";
 	private const string ModelValue = "whisper-large-v3-turbo";
 	private const string ResponseFormatValue = "verbose_json";
 	private const string LanguageValue = "sv";
+	private const string GroqKeyStorageKey = "groq_key";
 	private static readonly HttpClient Http = new()
 	{
 		Timeout = TimeSpan.FromMinutes(5)
@@ -24,6 +25,19 @@ public sealed class GroqWhisper
 	{
 		[JsonPropertyName("text")] public string? Text { get; set; }
 		[JsonPropertyName("error")] public object? Error { get; set; }
+	}
+
+	private static async Task<string?> GetGroqKeyAsync()
+	{
+		try
+		{
+			return await SecureStorage.GetAsync(GroqKeyStorageKey);
+		}
+		catch (Exception ex)
+		{
+			Log.Error(ex, "Failed to retrieve Groq key from SecureStorage");
+			return null;
+		}
 	}
 
 	public async Task<string?> TranscribeAsync(string audioUrl, CancellationToken cancellationToken = default)
@@ -54,13 +68,20 @@ public sealed class GroqWhisper
 				return null;
 			}
 
+			var groqKey = await GetGroqKeyAsync();
+			if (string.IsNullOrEmpty(groqKey))
+			{
+				Log.Error("Groq key not available from SecureStorage");
+				return null;
+			}
+
 			Log.Debug("Groq transcription request - URL: {Url}, Audio URL: {AudioUrl}", GroqTranscriptionUrl, audioUrl);
 
 			using var request = new HttpRequestMessage(HttpMethod.Post, GroqTranscriptionUrl)
 			{
 				Content = form
 			};
-			request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ApiKey);
+			request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", groqKey);
 
 			using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
 			string content;
