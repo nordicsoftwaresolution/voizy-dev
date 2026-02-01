@@ -65,6 +65,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton<ProfileData>();
 		builder.Services.AddSingleton<UserData>();
 		builder.Services.AddSingleton<UpdateService>();
+		builder.Services.AddSingleton<GeneralParameters>();
 
 		// Configure logging to use Serilog
 		builder.Logging.ClearProviders();
@@ -147,6 +148,20 @@ public static class MauiProgram
 			catch (Exception ex)
 			{
 				Log.Error(ex, "Failed to initialize update service");
+			}
+		}
+
+		// Initialize general parameters to fetch OpenAI key
+		var generalParameters = app.Services.GetService<GeneralParameters>();
+		if (generalParameters != null)
+		{
+			try
+			{
+				_ = generalParameters.InitializeAsync();
+			}
+			catch (Exception ex)
+			{
+				Log.Error(ex, "Failed to initialize general parameters");
 			}
 		}
 
