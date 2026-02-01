@@ -325,7 +325,11 @@ try {
     Write-Host "Uploading release files..." -ForegroundColor Cyan
 
     # Get all files in the Releases directory for upload
-    $releaseFiles = Get-ChildItem ".\Releases" -File | ForEach-Object { $_.FullName }
+    # Upload all non-nupkg files + only current version nupkg files
+    $allFiles = Get-ChildItem ".\Releases" -File
+    $nonNupkgFiles = $allFiles | Where-Object { $_.Extension -ne '.nupkg' }
+    $currentVersionNupkgFiles = $allFiles | Where-Object { $_.Extension -eq '.nupkg' -and $_.Name -like "*1.0.$appVersion*" }
+    $releaseFiles = ($nonNupkgFiles + $currentVersionNupkgFiles) | ForEach-Object { $_.FullName }
     Write-Host "Files to upload:" -ForegroundColor Cyan
     $releaseFiles | ForEach-Object { Write-Host "  $_" -ForegroundColor Gray }
 

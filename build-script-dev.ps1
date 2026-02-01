@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 $configuration = "Release"
 $frameworkWin = "net9.0-windows10.0.19041.0"
 $exeName = "Voizy-Dev-Setup.exe"
-$appVersion = 62
+$appVersion = 71
 
 $appName = "Voizy-Dev"
 $appTitleAppXamlCs = "Voizy Dev"
@@ -62,10 +62,10 @@ $projectDir = Split-Path $MyInvocation.MyCommand.Path
 Start-StepTimer "Clean Old Release Packages"
 
 # Clean old nupkg files that don't match current version
-$releasesPath = Join-Path $projectDir "Releases"
+$releasesPath = Join-Path $projectDir "ReleasesDev"
 $currentVersionPattern = "1.0.$appVersion"
 
-Write-Host "Cleaning old nupkg files from Releases folder..." -ForegroundColor Cyan
+Write-Host "Cleaning old nupkg files from ReleasesDev folder..." -ForegroundColor Cyan
 Write-Host "Keeping files with version pattern: $currentVersionPattern" -ForegroundColor Gray
 
 if (Test-Path $releasesPath) {
@@ -82,7 +82,7 @@ if (Test-Path $releasesPath) {
         Write-Host "No old nupkg files found to delete" -ForegroundColor Green
     }
 } else {
-    Write-Host "Releases folder does not exist yet - no cleanup needed" -ForegroundColor Gray
+    Write-Host "ReleasesDev folder does not exist yet - no cleanup needed" -ForegroundColor Gray
 }
 
 Stop-StepTimer "Clean Old Release Packages"
@@ -186,7 +186,7 @@ Write-Host "Checking for previous releases for delta updates..." -ForegroundColo
 try {
     $downloadOutput = & vpk download `
         --url "$releaseDownloadUrl" `
-        --outputDir ".\Releases" 2>&1
+        --outputDir ".\ReleasesDev" 2>&1
 
     if ($LASTEXITCODE -eq 0) {
         Write-Host "Downloaded previous release for delta generation" -ForegroundColor Green
@@ -203,10 +203,10 @@ Start-StepTimer "Clean Builds"
 
 # Clean previous builds (but keep downloaded releases for delta generation)
 Write-Host "Cleaning previous build outputs..." -ForegroundColor Yellow
-# Only remove if Releases directory exists and has content
-if (Test-Path ".\Releases") {
+# Only remove if ReleasesDev directory exists and has content
+if (Test-Path ".\ReleasesDev") {
     # Keep any downloaded releases for delta generation, remove everything else
-    Get-ChildItem ".\Releases" -File | Where-Object { $_.Name -notlike "*$appName*" } | Remove-Item -Force
+    Get-ChildItem ".\ReleasesDev" -File | Where-Object { $_.Name -notlike "*$appName*" } | Remove-Item -Force
     Write-Host "Cleaned build outputs while preserving releases for delta generation" -ForegroundColor Cyan
 }
 
@@ -266,6 +266,7 @@ try {
         --mainExe "$projectName.exe" `
         --packTitle "$appName" `
         --packAuthors "$velopackAuthorName" `
+        --outputDir "ReleasesDev" `
         --delta BestSize 2>&1
     $exitCode = $LASTEXITCODE
 
@@ -283,13 +284,13 @@ try {
 
 # Find the created installer exe
 $installerPattern = "*Setup*.exe"
-$installerFile = Get-ChildItem ".\Releases" -Filter $installerPattern | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$installerFile = Get-ChildItem ".\ReleasesDev" -Filter $installerPattern | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 
 if (-not $installerFile) {
-    Write-Error "Could not find Velopack installer exe in: .\Releases"
+    Write-Error "Could not find Velopack installer exe in: .\ReleasesDev"
 }
 
-# Installer is already available in Releases directory
+# Installer is already available in ReleasesDev directory
 
 Write-Host ""
 Write-Host "✅ Velopack installer created successfully!"
@@ -325,8 +326,12 @@ try {
     # Create release with files
     Write-Host "Uploading release files..." -ForegroundColor Cyan
 
-    # Get all files in the Releases directory for upload
-    $releaseFiles = Get-ChildItem ".\Releases" -File | ForEach-Object { $_.FullName }
+    # Get all files in the ReleasesDev directory for upload
+    # Upload all non-nupkg files + only current version nupkg files
+    $allFiles = Get-ChildItem ".\ReleasesDev" -File
+    $nonNupkgFiles = $allFiles | Where-Object { $_.Extension -ne '.nupkg' }
+    $currentVersionNupkgFiles = $allFiles | Where-Object { $_.Extension -eq '.nupkg' -and $_.Name -like "*1.0.$appVersion*" }
+    $releaseFiles = ($nonNupkgFiles + $currentVersionNupkgFiles) | ForEach-Object { $_.FullName }
     Write-Host "Files to upload:" -ForegroundColor Cyan
     $releaseFiles | ForEach-Object { Write-Host "  $_" -ForegroundColor Gray }
 
@@ -374,7 +379,7 @@ Write-Host ("Total execution time: {0:F2} seconds ({1:F2} minutes)" -f $totalTim
 Write-Host ""
 
 Write-Host "To install the app:"
-Write-Host "1. Go to: .\Releases"
+Write-Host "1. Go to: .\ReleasesDev"
 Write-Host "2. Double-click: $($installerFile.Name)"
 Write-Host "3. Follow the installation wizard"
 Write-Host ""
@@ -384,6 +389,13 @@ Write-Host "• Creates Start Menu shortcuts"
 Write-Host "• Adds uninstall entry in Windows Settings"
 Write-Host "• Auto-updates support (for future releases)"
 Write-Host "• Works on any Windows 10/11 machine (requires .NET 9.0)"
+
+
+
+
+
+
+
 
 
 
