@@ -2,6 +2,7 @@ using Serilog;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Maui.Storage;
 
 namespace maui_blazor_template.Services;
 
@@ -10,6 +11,9 @@ public sealed class GeneralParameters
 	private const string SupabaseUrl = "https://lnhuysuwswvfjbyyfcmi.supabase.co";
 	private const string TablePath = "/rest/v1/general-parameters";
 	private const string ApiKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxuaHV5c3V3c3d2ZmpieXlmY21pIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjU1MzU4MzEsImV4cCI6MjA4MTExMTgzMX0.F5vcuCt0Pc3MzslWaxj8SXon-ZV5KWjfvIZBMhkHYPc";
+
+	// SecureStorage keys
+	private const string OpenAiKeyStorageKey = "openai_key";
 
 	private static readonly HttpClient Http = new()
 	{
@@ -31,7 +35,6 @@ public sealed class GeneralParameters
 			request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ApiKey);
 			request.Headers.Add("apikey", ApiKey);
 
-			Log.Information("GeneralParameters: GET {Url}", url);
 
 			using var response = await Http.SendAsync(request);
 			if (!response.IsSuccessStatusCode)
@@ -50,11 +53,32 @@ public sealed class GeneralParameters
 			}
 
 			var openAiKey = rows[0].OpenAiKey;
-			Log.Information("OpenAI Key retrieved: {Key}", openAiKey);
+			if (!string.IsNullOrEmpty(openAiKey))
+			{
+				await SecureStorage.SetAsync(OpenAiKeyStorageKey, openAiKey);
+			}
+			else
+			{
+				Log.Warning("OpenAI Key retrieved but was empty or null");
+			}
 		}
 		catch (Exception ex)
 		{
 			Log.Error(ex, "GeneralParameters initialization error: {Message}", ex.Message);
+		}
+	}
+
+	public async Task<string?> GetOpenAiKeyAsync()
+	{
+		try
+		{
+			var key = await SecureStorage.GetAsync(OpenAiKeyStorageKey);
+			return key;
+		}
+		catch (Exception ex)
+		{
+			Log.Error(ex, "Failed to retrieve OpenAI key from SecureStorage");
+			return null;
 		}
 	}
 

@@ -4,12 +4,12 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Maui.Storage;
 
 namespace maui_blazor_template.Services.RecordingServices.AI;
 
 public sealed class PlanExtraction
 {
-    private const string ApiKey = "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";
     private const string OpenAIBaseUrl = "https://api.openai.com/v1";
     private const string ChatCompletionsEndpoint = "/chat/completions";
     private const string ModelName = "gpt-4o-mini";
@@ -17,6 +17,7 @@ public sealed class PlanExtraction
     private const int RequestTimeoutMinutes = 5;
     private const double Temperature = 0;
     private const double TopP = 1;
+    private const string OpenAiKeyStorageKey = "openai_key";
     private static readonly string OpenAIEndpoint = $"{OpenAIBaseUrl}{ChatCompletionsEndpoint}";
     private static readonly HttpClient Http = new()
     {
@@ -64,6 +65,19 @@ public sealed class PlanExtraction
         [JsonPropertyName("message")] public ChatMessage Message { get; set; } = new();
     }
 
+    private static async Task<string?> GetOpenAiKeyAsync()
+    {
+        try
+        {
+            return await SecureStorage.GetAsync(OpenAiKeyStorageKey);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to retrieve OpenAI key from SecureStorage");
+            return null;
+        }
+    }
+
     private string GetSystemPrompt(string? recordingTemplate)
     {
         if (recordingTemplate == "Besök Läkare" || recordingTemplate == "Besök Sjuksköterska")
@@ -99,8 +113,15 @@ public sealed class PlanExtraction
                 TopP = TopP
             };
 
+            var apiKey = await GetOpenAiKeyAsync();
+            if (string.IsNullOrEmpty(apiKey))
+            {
+                Log.Error("OpenAI key not available from SecureStorage");
+                return null;
+            }
+
             using var httpRequest = new HttpRequestMessage(HttpMethod.Post, OpenAIEndpoint);
-            httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ApiKey);
+            httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
             string requestJson;
             try
             {
