@@ -14,11 +14,13 @@ using WinRT.Interop;
 namespace maui_blazor_template;
 
 public partial class App : Microsoft.Maui.Controls.Application
+
+
 {
 #if DEBUG
-	public const string AppTitle = "Voizy Debug";
+	public const string AppTitle = "Voizy Dev"; //Title in title bar
 #else
-	public const string AppTitle = "Voizy Dev";
+	public const string AppTitle = "Voizy Dev"; //Title in title bar
 #endif
 
 	private readonly IServiceProvider _serviceProvider;
@@ -200,6 +202,9 @@ public partial class App : Microsoft.Maui.Controls.Application
 	}
 #endif
 }
+
+
+
 
 
 

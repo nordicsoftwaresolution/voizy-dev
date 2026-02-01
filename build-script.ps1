@@ -5,9 +5,9 @@ $ErrorActionPreference = "Stop"
 $configuration = "Release"
 $frameworkWin = "net9.0-windows10.0.19041.0"
 $exeName = "Voizy-Setup.exe"
-$appVersion = 4
+$appVersion = 6
 
-$appName = "Voizy"
+$appName = "Voizy" #Velopack packId
 $appTitleAppXamlCs = "Voizy"
 $ApplicationTitleCsproj = "Voizy"
 $DisplayNameCsproj = "Voizy"
@@ -92,23 +92,23 @@ Start-StepTimer "Configuration & Version Update"
 # Update logging service with app name
 $loggingServicePath = Join-Path $projectDir "Services\VoizyGoServices\LoggingService.cs"
 $loggingServiceContent = Get-Content $loggingServicePath -Raw
-$loggingServiceContent = $loggingServiceContent -replace 'return "Voizy-Dev1";', "return `"$appName`";"
+$loggingServiceContent = $loggingServiceContent -replace 'return "[^"]*";', "return `"$appName`";"
 Set-Content $loggingServicePath $loggingServiceContent
 Write-Host "Updated LoggingService.cs with app name: $appName" -ForegroundColor Green
 
 # Update App.xaml.cs with app title
 $appXamlCsPath = Join-Path $projectDir "App.xaml.cs"
 $appXamlCsContent = Get-Content $appXamlCsPath -Raw
-$appXamlCsContent = $appXamlCsContent -replace 'public const string AppTitle = "Voizy Dev1";', "public const string AppTitle = `"$appTitleAppXamlCs`";"
+$appXamlCsContent = $appXamlCsContent -replace 'public const string AppTitle = "[^"]*"', "public const string AppTitle = `"$appTitleAppXamlCs`""
 Set-Content $appXamlCsPath $appXamlCsContent
 Write-Host "Updated App.xaml.cs with app title: $appTitleAppXamlCs" -ForegroundColor Green
 
 # Update csproj file with application properties
 $csprojPath = Join-Path $projectDir "maui-blazor-template.csproj"
 $csprojContent = Get-Content $csprojPath -Raw
-$csprojContent = $csprojContent -replace '<ApplicationTitle>Voizy Dev1</ApplicationTitle>', "<ApplicationTitle>$ApplicationTitleCsproj</ApplicationTitle>"
-$csprojContent = $csprojContent -replace '<DisplayName>Voizy Dev2</DisplayName>', "<DisplayName>$DisplayNameCsproj</DisplayName>"
-$csprojContent = $csprojContent -replace '<ApplicationId>Voizy-Dev3</ApplicationId>', "<ApplicationId>$ApplicationIdCsproj</ApplicationId>"
+$csprojContent = $csprojContent -replace '<ApplicationTitle>[^<]*</ApplicationTitle>', "<ApplicationTitle>$ApplicationTitleCsproj</ApplicationTitle>"
+$csprojContent = $csprojContent -replace '<DisplayName>[^<]*</DisplayName>', "<DisplayName>$DisplayNameCsproj</DisplayName>"
+$csprojContent = $csprojContent -replace '<ApplicationId>[^<]*</ApplicationId>', "<ApplicationId>$ApplicationIdCsproj</ApplicationId>"
 Set-Content $csprojPath $csprojContent
 Write-Host "Updated csproj with ApplicationTitle: $ApplicationTitleCsproj" -ForegroundColor Green
 Write-Host "Updated csproj with DisplayName: $DisplayNameCsproj" -ForegroundColor Green
@@ -117,11 +117,11 @@ Write-Host "Updated csproj with ApplicationId: $ApplicationIdCsproj" -Foreground
 # Update Package.appxmanifest with application properties
 $appxManifestPath = Join-Path $projectDir "Platforms\Windows\Package.appxmanifest"
 $appxManifestContent = Get-Content $appxManifestPath -Raw
-$appxManifestContent = $appxManifestContent -replace 'Name="maui-package-name-placeholder"', "Name=`"$IdentityNamePackageAppXmanifest`""
-$appxManifestContent = $appxManifestContent -replace '<DisplayName>Voizy Go Test</DisplayName>', "<DisplayName>$DisplayNamePackageAppXmanifest</DisplayName>"
-$appxManifestContent = $appxManifestContent -replace '<PublisherDisplayName>User Name</PublisherDisplayName>', "<PublisherDisplayName>$PublisherDisplayNamePackageAppXmanifest</PublisherDisplayName>"
-$appxManifestContent = $appxManifestContent -replace 'DisplayName="Voizy Go Test"', "DisplayName=`"$DisplayNamePackageAppXmanifest`""
-$appxManifestContent = $appxManifestContent -replace 'Description="\$placeholder\$"', "Description=`"$DescriptionPackageAppXmanifest`""
+$appxManifestContent = $appxManifestContent -replace 'Name="[^"]*"', "Name=`"$IdentityNamePackageAppXmanifest`""
+$appxManifestContent = $appxManifestContent -replace '<DisplayName>[^<]*</DisplayName>', "<DisplayName>$DisplayNamePackageAppXmanifest</DisplayName>"
+$appxManifestContent = $appxManifestContent -replace '<PublisherDisplayName>[^<]*</PublisherDisplayName>', "<PublisherDisplayName>$PublisherDisplayNamePackageAppXmanifest</PublisherDisplayName>"
+$appxManifestContent = $appxManifestContent -replace 'DisplayName="[^"]*"', "DisplayName=`"$DisplayNamePackageAppXmanifest`""
+$appxManifestContent = $appxManifestContent -replace 'Description="[^"]*"', "Description=`"$DescriptionPackageAppXmanifest`""
 Set-Content $appxManifestPath $appxManifestContent
 Write-Host "Updated Package.appxmanifest with Identity Name: $IdentityNamePackageAppXmanifest" -ForegroundColor Green
 Write-Host "Updated Package.appxmanifest with Display Name: $DisplayNamePackageAppXmanifest" -ForegroundColor Green
@@ -131,7 +131,7 @@ Write-Host "Updated Package.appxmanifest with Description: $DescriptionPackageAp
 # Update index.html with page title
 $indexHtmlPath = Join-Path $projectDir "wwwroot\index.html"
 $indexHtmlContent = Get-Content $indexHtmlPath -Raw
-$indexHtmlContent = $indexHtmlContent -replace '<title>Voizy Go1</title>', "<title>$TitleIndexHtml</title>"
+$indexHtmlContent = $indexHtmlContent -replace '<title>[^<]*</title>', "<title>$TitleIndexHtml</title>"
 Set-Content $indexHtmlPath $indexHtmlContent
 Write-Host "Updated index.html with title: $TitleIndexHtml" -ForegroundColor Green
 
@@ -383,6 +383,8 @@ Write-Host "• Creates Start Menu shortcuts"
 Write-Host "• Adds uninstall entry in Windows Settings"
 Write-Host "• Auto-updates support (for future releases)"
 Write-Host "• Works on any Windows 10/11 machine (requires .NET 9.0)"
+
+
 
 
 
