@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 $configuration = "Release"
 $frameworkWin = "net9.0-windows10.0.19041.0"
 $exeName = "Voizy-Setup.exe"
-$appVersion = 4
+$appVersion = 8
 
 $appName = "Voizy" #Velopack packId
 $appTitleAppXamlCs = "Voizy"
@@ -223,12 +223,14 @@ Stop-StepTimer "Clean Builds"
 
 Start-StepTimer "Build Project"
 
-# Build the project (framework-dependent for Velopack)
-Write-Host "Building Windows app (framework-dependent for Velopack)..."
+# Build the project (self-contained for Velopack)
+Write-Host "Building Windows app (self-contained for Velopack)..."
 dotnet publish $csproj.FullName `
     -f $frameworkWin `
     -c $configuration `
     -p:WindowsPackageType=None `
+    -p:SelfContained=true `
+    -p:WindowsAppSDKSelfContained=true `
     --verbosity minimal
 
 if ($LASTEXITCODE -ne 0) {
@@ -392,7 +394,11 @@ Write-Host "• Installs to Program Files"
 Write-Host "• Creates Start Menu shortcuts"
 Write-Host "• Adds uninstall entry in Windows Settings"
 Write-Host "• Auto-updates support (for future releases)"
-Write-Host "• Works on any Windows 10/11 machine (requires .NET 9.0)"
+Write-Host "• Works on any Windows 10/11 machine (no prerequisites required)"
+
+
+
+
 
 
 

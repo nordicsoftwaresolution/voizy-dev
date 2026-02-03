@@ -30,7 +30,7 @@ public sealed class MeetingDatabaseInsert
 		_profileData = profileData;
 	}
 
-	public async Task<string?> InsertMeetingAsync(string? summary = null, string? discussionPoints = null, string? actionsDecisions = null, string? meetingTitle = null, string? meetingLength = null, Action? onSuccess = null, CancellationToken cancellationToken = default)
+	public async Task<string?> InsertMeetingAsync(string? summary = null, string? discussionPoints = null, string? actionsDecisions = null, string? meetingTitle = null, string? meetingLength = null, string? meetingRawTranscription = null, Action? onSuccess = null, CancellationToken cancellationToken = default)
 	{
 		// Start timing the database insert
 		var insertStopwatch = System.Diagnostics.Stopwatch.StartNew();
@@ -56,6 +56,7 @@ public sealed class MeetingDatabaseInsert
 				actions_decisions = actionsDecisions,
 				meeting_title = meetingTitle,
 				meeting_lenght = meetingLength,
+				meeting_raw_transcripton = meetingRawTranscription,
 				user_id = userId
 			};
 

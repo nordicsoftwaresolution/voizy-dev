@@ -6,6 +6,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Serilog;
@@ -274,10 +275,9 @@ public class Authentication
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{SupabaseUrl}{TokenRefreshEndpoint}");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", SupabaseAnonKey);
             request.Headers.Add("apikey", SupabaseAnonKey);
-            request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["refresh_token"] = refreshToken
-            });
+            var requestBody = new { refresh_token = refreshToken };
+            var json = JsonSerializer.Serialize(requestBody, JsonOptions);
+            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
 
             using var response = await TokenRefreshHttpClient.SendAsync(request);
             if (!response.IsSuccessStatusCode)
@@ -295,8 +295,8 @@ public class Authentication
                 return false;
             }
 
-            var json = await response.Content.ReadAsStringAsync();
-            var refreshResponse = JsonSerializer.Deserialize<TokenRefreshResponse>(json, JsonOptions);
+            var responseJson = await response.Content.ReadAsStringAsync();
+            var refreshResponse = JsonSerializer.Deserialize<TokenRefreshResponse>(responseJson, JsonOptions);
             if (refreshResponse?.AccessToken == null)
             {
                 Log.Warning("Token refresh response missing access token");

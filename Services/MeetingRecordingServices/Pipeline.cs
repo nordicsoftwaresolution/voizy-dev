@@ -189,6 +189,7 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
                                 actionsDecisionsResult,
                                 meetingTitle,
                                 recordingLength,
+                                transcription,
                                 onSuccess: null
                             ).ConfigureAwait(false);
                         }
