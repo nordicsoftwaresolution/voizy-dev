@@ -4,40 +4,29 @@ using System.Linq;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Microsoft.Maui.Storage;
 
 namespace maui_blazor_template.Services.RecordingServices.AI;
 
 public sealed class GroqWhisper
 {
-	private const string GroqTranscriptionUrl = "https://api.groq.com/openai/v1/audio/transcriptions";
-	private const string ModelValue = "whisper-large-v3-turbo";
-	private const string ResponseFormatValue = "verbose_json";
-	private const string LanguageValue = "sv";
-	private const string GroqKeyStorageKey = "groq_key";
+	private const string SupabaseUrl = "https://lnhuysuwswvfjbyyfcmi.supabase.co";
+	private const string SupabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxuaHV5c3V3c3d2ZmpieXlmY21pIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjU1MzU4MzEsImV4cCI6MjA4MTExMTgzMX0.F5vcuCt0Pc3MzslWaxj8SXon-ZV5KWjfvIZBMhkHYPc";
+	private const string SupabaseFunctionUrl = "https://lnhuysuwswvfjbyyfcmi.supabase.co/functions/v1/voizy-groq";
 	private static readonly HttpClient Http = new()
 	{
 		Timeout = TimeSpan.FromMinutes(5)
 	};
 
 
+	private sealed class TranscriptionRequest
+	{
+		[JsonPropertyName("audioUrl")] public string? AudioUrl { get; set; }
+	}
+
 	private sealed class TranscriptionResponse
 	{
 		[JsonPropertyName("text")] public string? Text { get; set; }
-		[JsonPropertyName("error")] public object? Error { get; set; }
-	}
-
-	private static async Task<string?> GetGroqKeyAsync()
-	{
-		try
-		{
-			return await SecureStorage.GetAsync(GroqKeyStorageKey);
-		}
-		catch (Exception ex)
-		{
-			Log.Error(ex, "Failed to retrieve Groq key from SecureStorage");
-			return null;
-		}
+		[JsonPropertyName("error")] public string? Error { get; set; }
 	}
 
 	public async Task<string?> TranscribeAsync(string audioUrl, CancellationToken cancellationToken = default)
@@ -53,35 +42,29 @@ public sealed class GroqWhisper
 			Log.Information("Start recording transcription");
 			var sw = Stopwatch.StartNew();
 
-			MultipartFormDataContent form;
+			var requestData = new TranscriptionRequest
+			{
+				AudioUrl = audioUrl
+			};
+
+			string requestJson;
 			try
 			{
-				form = new MultipartFormDataContent();
-				form.Add(new StringContent(audioUrl), "url");
-				form.Add(new StringContent(ModelValue), "model");
-				form.Add(new StringContent(ResponseFormatValue), "response_format");
-				form.Add(new StringContent(LanguageValue), "language");
+				requestJson = JsonSerializer.Serialize(requestData);
 			}
 			catch (Exception ex)
 			{
-				Log.Error(ex, "Failed to create multipart form data for transcription. AudioUrl: {AudioUrl}", audioUrl);
+				Log.Error(ex, "Failed to serialize transcription request. AudioUrl: {AudioUrl}", audioUrl);
 				return null;
 			}
 
-			var groqKey = await GetGroqKeyAsync();
-			if (string.IsNullOrEmpty(groqKey))
-			{
-				Log.Error("Groq key not available from SecureStorage");
-				return null;
-			}
+			Log.Debug("Supabase function transcription request - URL: {Url}, Audio URL: {AudioUrl}", SupabaseFunctionUrl, audioUrl);
 
-			Log.Debug("Groq transcription request - URL: {Url}, Audio URL: {AudioUrl}", GroqTranscriptionUrl, audioUrl);
-
-			using var request = new HttpRequestMessage(HttpMethod.Post, GroqTranscriptionUrl)
+			using var request = new HttpRequestMessage(HttpMethod.Post, SupabaseFunctionUrl)
 			{
-				Content = form
+				Content = new StringContent(requestJson, System.Text.Encoding.UTF8, "application/json")
 			};
-			request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", groqKey);
+			request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", SupabaseAnonKey);
 
 			using var response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
 			string content;
@@ -91,7 +74,7 @@ public sealed class GroqWhisper
 			}
 			catch (Exception ex)
 			{
-				Log.Error(ex, "Failed to read Groq transcription response content. StatusCode: {StatusCode}", response.StatusCode);
+				Log.Error(ex, "Failed to read Supabase function response content. StatusCode: {StatusCode}", response.StatusCode);
 				return null;
 			}
 
@@ -109,7 +92,13 @@ public sealed class GroqWhisper
 			}
 			catch (Exception ex)
 			{
-				Log.Error(ex, "Failed to parse Groq transcription response JSON. ContentLength: {Length}", content?.Length ?? 0);
+				Log.Error(ex, "Failed to parse Supabase function response JSON. ContentLength: {Length}", content?.Length ?? 0);
+				return null;
+			}
+
+			if (!string.IsNullOrEmpty(parsed?.Error))
+			{
+				Log.Error("Supabase function returned error: {Error}", parsed.Error);
 				return null;
 			}
 
@@ -119,7 +108,7 @@ public sealed class GroqWhisper
 				transcriptionText = parsed?.Text ?? string.Empty;
 				if (string.IsNullOrEmpty(transcriptionText))
 				{
-					Log.Warning("Groq transcription returned empty text. HasError: {HasError}", parsed?.Error != null);
+					Log.Warning("Supabase function transcription returned empty text");
 				}
 			}
 			catch (Exception ex)
