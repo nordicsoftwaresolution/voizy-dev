@@ -60,10 +60,7 @@ public sealed class SupabaseLogUploadSink : ILogEventSink
             return;
         }
 
-        if (logEvent.Level < LogEventLevel.Warning)
-        {
-            return;
-        }
+        // Allow all log levels including Verbose for debugging
 
         _ = Task.Run(UploadCurrentLogFileAsync);
     }
@@ -232,7 +229,7 @@ public static class LoggingService
 
             // Configure Serilog with custom date formatting
             Log.Logger = new LoggerConfiguration()
-                .MinimumLevel.Information()
+                .MinimumLevel.Verbose()
                 .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
                 .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
                 .Enrich.FromLogContext()
@@ -251,7 +248,7 @@ public static class LoggingService
         {
             // Fallback to basic logger if file logging fails
             Log.Logger = new LoggerConfiguration()
-                .MinimumLevel.Information()
+                .MinimumLevel.Verbose()
                 .CreateLogger();
 
             Log.Error(ex, "Failed to configure file logging, using basic logger");
@@ -346,7 +343,7 @@ public static class LoggingService
     private static string GetSafeAppName(string appTitle)
     {
         // Use a simple app directory name
-        return "Voizy";
+        return "Voizy-Dev";
     }
 
     private static string GetSafeFileName(string name)
@@ -356,6 +353,7 @@ public static class LoggingService
         return string.IsNullOrWhiteSpace(sanitized) ? "app" : sanitized;
     }
 }
+
 
 
 

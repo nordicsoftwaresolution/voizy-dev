@@ -88,6 +88,9 @@ namespace maui_blazor_template.Services.RecordingServices
                     // Continue with cleanup even if stop fails
                 }
 
+                // Analyze WAV files before processing
+                await audioCapture.AnalyzeCapturedFilesAsync();
+
                 // Generate output filename
                 var timestamp = DateTime.Now.ToString("dd-MM-yyyy-HH-mm-ss");
                 var safeName = string.IsNullOrWhiteSpace(conversationName)
@@ -250,7 +253,6 @@ namespace maui_blazor_template.Services.RecordingServices
                     if (!shouldSave && File.Exists(mixedAudioPath))
                     {
                         File.Delete(mixedAudioPath);
-                        Log.Verbose($"Deleted mixed audio file: {mixedAudioPath}");
                     }
                     else if (shouldSave)
                     {

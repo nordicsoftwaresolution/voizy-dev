@@ -85,8 +85,6 @@ public sealed class ContactCause
 				return null;
 			}
 
-			Log.Debug("Supabase function contact cause request - URL: {Url}, TranscriptionLength: {Length}, Template: {Template}",
-				SupabaseFunctionUrl, transcriptionText.Length, recordingTemplate);
 
 			using var request = new HttpRequestMessage(HttpMethod.Post, SupabaseFunctionUrl)
 			{

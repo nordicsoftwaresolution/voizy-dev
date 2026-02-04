@@ -76,7 +76,7 @@ namespace maui_blazor_template.Services.RecordingServices
             var outputMixedAudioPath = Path.Combine(recordingsDir, outputFileName);
 
             // Enhanced FFmpeg arguments with format normalization and resampling for OGG Opus output
-            var arguments = $"-i \"{systemWavPath}\" -i \"{microphoneWavPath}\" " +
+            var arguments = $"-v verbose -i \"{systemWavPath}\" -i \"{microphoneWavPath}\" " +
                            $"-filter_complex \"[0:a]aresample=16000:async=1[sys];[1:a]aresample=16000:async=1[mic];[sys][mic]amix=inputs=2:duration=longest,aresample=16000\" " +
                            $"-ac 1 -c:a libopus -b:a 24k \"{outputMixedAudioPath}\"";
 
@@ -108,11 +108,31 @@ namespace maui_blazor_template.Services.RecordingServices
                 throw;
             }
 
+            // Start monitoring FFmpeg stderr output for detailed logging
+            var stderrMonitor = Task.Run(async () =>
+            {
+                try
+                {
+                    using var reader = process.StandardError;
+                    string? line;
+                    while ((line = await reader.ReadLineAsync()) != null)
+                    {
+                        Log.Verbose("FFmpeg stderr: {Line}", line);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "Error monitoring FFmpeg stderr");
+                }
+            });
+
             using (process)
             {
                 try
                 {
                     await process.WaitForExitAsync().ConfigureAwait(false);
+                    // Ensure stderr monitoring completes
+                    await stderrMonitor.ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {

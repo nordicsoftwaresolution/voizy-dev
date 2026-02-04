@@ -88,6 +88,13 @@ Stop-StepTimer "Clean Old Release Packages"
 
 Start-StepTimer "Configuration & Version Update"
 
+# Update Settings.cs with RecordingSaveMode
+$settingsPath = Join-Path $projectDir "Services\Settings.cs"
+$settingsContent = Get-Content $settingsPath -Raw
+$settingsContent = $settingsContent -replace 'public string RecordingSaveMode \{ get; set; \} = "[^"]*";', 'public string RecordingSaveMode { get; set; } = "notsave";'
+Set-Content $settingsPath $settingsContent
+Write-Host "Updated Settings.cs with RecordingSaveMode: notsave" -ForegroundColor Green
+
 # Update logging service with app name
 $loggingServicePath = Join-Path $projectDir "Services\VoizyGoServices\LoggingService.cs"
 $loggingServiceContent = Get-Content $loggingServicePath -Raw

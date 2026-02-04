@@ -6,19 +6,19 @@
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap rescap">
 
-  <Identity Name="Voizy" Publisher="CN=Voizy" Version="0.0.0.0" />
+  <Identity Name="Voizy-Dev" Publisher="CN=Voizy" Version="0.0.0.0" />
 
   <mp:PhoneIdentity PhoneProductId="430C01E1-2FE2-4801-BEAB-0FBC02AC7361" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>Voizy</DisplayName> 
-    <PublisherDisplayName>Voizy</PublisherDisplayName>
+    <DisplayName>Voizy Dev</DisplayName> 
+    <PublisherDisplayName>Voizy Dev</PublisherDisplayName>
     <Logo>$placeholder$.png</Logo>
   </Properties>
 
   <Dependencies>
-    <TargetDeviceFamily Name="Voizy" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
-    <TargetDeviceFamily Name="Voizy" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
+    <TargetDeviceFamily Name="Voizy-Dev" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
+    <TargetDeviceFamily Name="Voizy-Dev" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
   </Dependencies>
 
   <Resources>
@@ -29,8 +29,8 @@
   <!-- desktop app title is set here in DisplayName -->
     <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="Voizy" 
-        Description="Voizy"
+        DisplayName="Voizy Dev" 
+        Description="Voizy Dev"
         Square150x150Logo="$placeholder$.png"
         Square44x44Logo="$placeholder$.png"
         BackgroundColor="transparent"> 
@@ -41,7 +41,7 @@
       
       <Extensions>
         <uap:Extension Category="windows.protocol">
-          <uap:Protocol Name="Voizy">
+          <uap:Protocol Name="Voizy-Dev">
             <uap:DisplayName>Voizy Auth</uap:DisplayName>
           </uap:Protocol>
         </uap:Extension>
@@ -52,11 +52,12 @@
   </Applications>
 
   <Capabilities>
-    <rescap:Capability Name="Voizy" />
-    <DeviceCapability Name="Voizy" />
+    <rescap:Capability Name="Voizy-Dev" />
+    <DeviceCapability Name="Voizy-Dev" />
   </Capabilities>
 
 </Package>
+
 
 
 

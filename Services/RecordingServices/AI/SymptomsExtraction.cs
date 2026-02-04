@@ -94,8 +94,6 @@ Du är en professionell journalförfattare som sammanfattar ett samtal mellan sj
 				return null;
 			}
 
-			Log.Debug("Supabase function symptoms extraction request - URL: {Url}, TranscriptionLength: {Length}, Template: {Template}",
-				SupabaseFunctionUrl, transcriptionText.Length, recordingTemplate);
 
 			using var request = new HttpRequestMessage(HttpMethod.Post, SupabaseFunctionUrl)
 			{

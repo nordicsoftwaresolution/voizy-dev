@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 $configuration = "Release"
 $frameworkWin = "net9.0-windows10.0.19041.0"
 $exeName = "Voizy-Dev-Setup.exe"
-$appVersion = 1
+$appVersion = 2
 
 $appName = "Voizy-Dev"
 $appTitleAppXamlCs = "Voizy Dev"
@@ -396,6 +396,7 @@ Write-Host "• Creates Start Menu shortcuts"
 Write-Host "• Adds uninstall entry in Windows Settings"
 Write-Host "• Auto-updates support (for future releases)"
 Write-Host "• Works on any Windows 10/11 machine (requires .NET 9.0)"
+
 
 
 

@@ -271,7 +271,6 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
                     if (!shouldSave && File.Exists(mixedAudioPath))
                     {
                         File.Delete(mixedAudioPath);
-                        Log.Verbose($"Deleted mixed audio file: {mixedAudioPath}");
                     }
                     else if (shouldSave)
                     {

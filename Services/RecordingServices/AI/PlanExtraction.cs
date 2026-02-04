@@ -85,8 +85,6 @@ public sealed class PlanExtraction
 				return null;
 			}
 
-			Log.Debug("Supabase function plan extraction request - URL: {Url}, TranscriptionLength: {Length}, Template: {Template}",
-				SupabaseFunctionUrl, transcriptionText.Length, recordingTemplate);
 
 			using var request = new HttpRequestMessage(HttpMethod.Post, SupabaseFunctionUrl)
 			{

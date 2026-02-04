@@ -58,7 +58,6 @@ public sealed class GroqWhisper
 				return null;
 			}
 
-			Log.Debug("Supabase function transcription request - URL: {Url}, Audio URL: {AudioUrl}", SupabaseFunctionUrl, audioUrl);
 
 			using var request = new HttpRequestMessage(HttpMethod.Post, SupabaseFunctionUrl)
 			{

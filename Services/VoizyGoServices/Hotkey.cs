@@ -87,13 +87,6 @@ public sealed class Hotkey : IDisposable
 			var message = (int)wParam;
 			var hookStruct = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
 
-			// Log key events for debugging (only for our target keys to avoid spam)
-			if (hookStruct.vkCode == VK_LCONTROL || hookStruct.vkCode == VK_RCONTROL ||
-				hookStruct.vkCode == VK_LWIN || hookStruct.vkCode == VK_RWIN)
-			{
-				Log.Debug("HookCallback: vkCode={VkCode}, message={Message}, controlDown={ControlDown}, windowsDown={WindowsDown}",
-					hookStruct.vkCode, message, _controlDown, _windowsDown);
-			}
 
 			if (hookStruct.vkCode == VK_LCONTROL || hookStruct.vkCode == VK_RCONTROL)
 			{
