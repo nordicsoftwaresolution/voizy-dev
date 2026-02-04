@@ -110,8 +110,15 @@ public sealed class SupabaseLogUploadSink : ILogEventSink
             var encodedObjectPath = string.Join("/", objectPath.Split('/').Select(Uri.EscapeDataString));
             var uploadUrl = $"{SupabaseUrl}/storage/v1/object/{SupabaseBucketName}/{encodedObjectPath}";
 
+            // Small delay to allow the current log event to be written to disk
+            await Task.Delay(10000).ConfigureAwait(false);
+
+            // Read entire file into memory to avoid concurrent access issues
             using var fileStream = new FileStream(logFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var content = new StreamContent(fileStream);
+            using var memoryStream = new MemoryStream();
+            await fileStream.CopyToAsync(memoryStream).ConfigureAwait(false);
+            var fileBytes = memoryStream.ToArray();
+            using var content = new ByteArrayContent(fileBytes);
             content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/plain");
 
             using var request = new HttpRequestMessage(HttpMethod.Post, uploadUrl);
@@ -353,6 +360,11 @@ public static class LoggingService
         return string.IsNullOrWhiteSpace(sanitized) ? "app" : sanitized;
     }
 }
+
+
+
+
+
 
 
 
