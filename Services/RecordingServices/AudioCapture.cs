@@ -1,5 +1,6 @@
 using System;
-using System.IO;
+using System.Collections.Generic;
+using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
 using NAudio.Wave;
@@ -11,21 +12,17 @@ namespace maui_blazor_template.Services.RecordingServices
     public sealed class AudioCapture : IAsyncDisposable
     {
         private WasapiLoopbackCapture? systemCapture;
-        private WaveFileWriter? systemWriter;
         private WaveInEvent? microphoneCapture;
-        private WaveFileWriter? microphoneWriter;
+        private ClientWebSocket? systemWebSocket;
+        private ClientWebSocket? microphoneWebSocket;
+        private CancellationTokenSource? webSocketCts;
 
-        private string? tempSystemPath;
-        private string? tempMicrophonePath;
-
-        public string? TempSystemPath => tempSystemPath;
-        public string? TempMicrophonePath => tempMicrophonePath;
-
-        public bool IsRunning => isStarted;
+        public bool IsRunning => isStarted &&
+            (systemWebSocket?.State == WebSocketState.Open ||
+             microphoneWebSocket?.State == WebSocketState.Open);
 
         private volatile bool isStarted;
 
-#pragma warning disable CS1998 // Async method lacks 'await' operators and will run synchronously
         public async Task StartAsync(string? microphoneDeviceId = null, CancellationToken cancellationToken = default)
         {
             if (isStarted)
@@ -34,16 +31,14 @@ namespace maui_blazor_template.Services.RecordingServices
             }
             isStarted = true;
 
-            // Use temp files while writing, then move on stop to avoid half-written finals
-            tempSystemPath = Path.GetTempFileName();
-            tempMicrophonePath = Path.GetTempFileName();
-
             try
             {
+                // Connect to WebSockets first
+                await ConnectWebSocketsAsync(cancellationToken);
+
                 // System capture with its native format
                 systemCapture = new WasapiLoopbackCapture();
                 var systemWaveFormat = systemCapture.WaveFormat;
-                systemWriter = new WaveFileWriter(tempSystemPath, systemWaveFormat);
 
                 // Determine microphone device number
                 int micDeviceNumber = -1; // Default device
@@ -71,28 +66,29 @@ namespace maui_blazor_template.Services.RecordingServices
                     WaveFormat = new WaveFormat(44100, 16, 1) // 44.1kHz, 16-bit, mono
                 };
                 var microphoneWaveFormat = microphoneCapture.WaveFormat;
-                microphoneWriter = new WaveFileWriter(tempMicrophonePath, microphoneWaveFormat);
 
-                systemCapture.DataAvailable += (_, e) =>
+                // Stream raw PCM data to separate WebSockets
+                systemCapture.DataAvailable += async (_, e) =>
                 {
-                    systemWriter?.Write(e.Buffer, 0, e.BytesRecorded);
+                    await SendSystemAudioDataAsync(e.Buffer, 0, e.BytesRecorded, cancellationToken);
                 };
 
-                microphoneCapture.DataAvailable += (_, e) =>
+                microphoneCapture.DataAvailable += async (_, e) =>
                 {
-                    microphoneWriter?.Write(e.Buffer, 0, e.BytesRecorded);
+                    await SendMicrophoneAudioDataAsync(e.Buffer, 0, e.BytesRecorded, cancellationToken);
                 };
 
-                // Start both
+                // Start both captures
                 systemCapture.StartRecording();
                 microphoneCapture.StartRecording();
 
-                Log.Information("----------------->Start Audio Capture<----------------");
+                Log.Information("----------------->Start Audio Capture (WebSocket streaming)<----------------");
+                Log.Information("Streaming to: wss://api.voizy.se/ws/audio");
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "Failed to start audio capture");
-                DisposeWritersAndCaptures();
+                await DisposeAsync();
                 throw;
             }
         }
@@ -106,6 +102,7 @@ namespace maui_blazor_template.Services.RecordingServices
             }
             isStarted = false;
 
+            // Stop audio captures
             if (systemCapture is not null)
             {
                 systemCapture.StopRecording();
@@ -124,175 +121,118 @@ namespace maui_blazor_template.Services.RecordingServices
                 Log.Warning("Microphone capture was null during stop");
             }
 
-            // Ensure disposals finish and files are flushed
-            await Task.Run(() =>
-            {
-                DisposeWritersAndCaptures();
-            }).ConfigureAwait(false);
+            // Send stop signal to WebSockets and close connections
+            await StopWebSocketsAsync();
         }
 
-        public void DeleteTempFiles()
+        private async Task ConnectWebSocketsAsync(CancellationToken cancellationToken)
         {
-            // Force deletion of temporary files
-            try
-            {
-                if (!string.IsNullOrEmpty(tempSystemPath) && File.Exists(tempSystemPath))
-                {
-                    File.Delete(tempSystemPath);
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, "Error deleting temp system file");
-            }
+            webSocketCts = new CancellationTokenSource();
+
+            // Connect to system audio WebSocket
+            systemWebSocket = new ClientWebSocket();
+            var systemUri = new Uri("wss://api.voizy.se/ws/system");
 
             try
             {
-                if (!string.IsNullOrEmpty(tempMicrophonePath) && File.Exists(tempMicrophonePath))
-                {
-                    File.Delete(tempMicrophonePath);
-                }
+                Log.Information("Connecting to system WebSocket: {Uri}", systemUri);
+                await systemWebSocket.ConnectAsync(systemUri, cancellationToken);
+                Log.Information("System WebSocket connected successfully");
             }
             catch (Exception ex)
             {
-                Log.Error(ex, "Error deleting temp microphone file");
+                Log.Error(ex, "Failed to connect to system WebSocket");
+                throw;
             }
 
-            // Clear the paths
-            tempSystemPath = null;
-            tempMicrophonePath = null;
-        }
+            // Connect to microphone audio WebSocket
+            microphoneWebSocket = new ClientWebSocket();
+            var microphoneUri = new Uri("wss://api.voizy.se/ws/microphone");
 
-        private void DisposeWritersAndCaptures()
-        {
-            try { systemWriter?.Dispose(); } catch { }
-            try { microphoneWriter?.Dispose(); } catch { }
-            try { systemCapture?.Dispose(); } catch { }
-            try { microphoneCapture?.Dispose(); } catch { }
-
-            systemWriter = null;
-            microphoneWriter = null;
-            systemCapture = null;
-            microphoneCapture = null;
-        }
-
-        public async Task AnalyzeCapturedFilesAsync()
-        {
-            var systemAnalysis = await Task.Run(() => AnalyzeWavFileAsync(tempSystemPath, "System"));
-            var microphoneAnalysis = await Task.Run(() => AnalyzeWavFileAsync(tempMicrophonePath, "Microphone"));
-
-            Log.Information("Recording parameters:\n" +
-                           $"System length: {systemAnalysis.Length}\n" +
-                           $"Microphone length: {microphoneAnalysis.Length}\n" +
-                           $"\n" +
-                           $"System file size: {systemAnalysis.FileSizeMB:F3} MB\n" +
-                           $"Microphone file size: {microphoneAnalysis.FileSizeMB:F3} MB\n" +
-                           $"\n" +
-                           $"System sample rate: {systemAnalysis.SampleRate} Hz\n" +
-                           $"Microphone sample rate: {microphoneAnalysis.SampleRate} Hz\n" +
-                           $"\n" +
-                           $"System channels: {systemAnalysis.Channels}\n" +
-                           $"Microphone channels: {microphoneAnalysis.Channels}\n" +
-                           $"\n" +
-                           $"System bit depth: {systemAnalysis.BitDepth}\n" +
-                           $"Microphone bit depth: {microphoneAnalysis.BitDepth}\n" +
-                           $"\n" +
-                           $"System format valid: {systemAnalysis.FormatValid}\n" +
-                           $"Microphone format valid: {microphoneAnalysis.FormatValid}\n" +
-                           $"\n" +
-                           $"System zero samples: {systemAnalysis.ZeroSamplesPercentage:F1}%\n" +
-                           $"Microphone zero samples: {microphoneAnalysis.ZeroSamplesPercentage:F1}%\n" +
-                           $"\n" +
-                           $"System sample range: {systemAnalysis.MinSample} to {systemAnalysis.MaxSample}\n" +
-                           $"Microphone sample range: {microphoneAnalysis.MinSample} to {microphoneAnalysis.MaxSample}");
-        }
-
-        private WavAnalysisResult AnalyzeWavFileAsync(string? filePath, string fileType)
-        {
-            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+            try
             {
-                return new WavAnalysisResult
-                {
-                    Length = "file not found",
-                    FileSizeMB = 0,
-                    SampleRate = 0,
-                    Channels = 0,
-                    BitDepth = 0,
-                    FormatValid = false,
-                    ZeroSamplesPercentage = 0,
-                    MinSample = 0,
-                    MaxSample = 0
-                };
+                Log.Information("Connecting to microphone WebSocket: {Uri}", microphoneUri);
+                await microphoneWebSocket.ConnectAsync(microphoneUri, cancellationToken);
+                Log.Information("Microphone WebSocket connected successfully");
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to connect to microphone WebSocket");
+                // Close system WebSocket if microphone fails
+                await systemWebSocket.CloseAsync(WebSocketCloseStatus.InternalServerError, "Microphone WebSocket failed", CancellationToken.None);
+                throw;
+            }
+        }
+
+        private async Task SendSystemAudioDataAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            await SendAudioDataToWebSocketAsync(systemWebSocket, buffer, offset, count, cancellationToken, "system");
+        }
+
+        private async Task SendMicrophoneAudioDataAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            await SendAudioDataToWebSocketAsync(microphoneWebSocket, buffer, offset, count, cancellationToken, "microphone");
+        }
+
+        private async Task SendAudioDataToWebSocketAsync(ClientWebSocket? webSocket, byte[] buffer, int offset, int count, CancellationToken cancellationToken, string audioType)
+        {
+            if (webSocket?.State != WebSocketState.Open)
+            {
+                Log.Warning("{AudioType} WebSocket not connected, cannot send audio data", audioType);
+                return;
             }
 
             try
             {
-                var fileInfo = new FileInfo(filePath);
-                using var reader = new WaveFileReader(filePath);
-
-                // Analyze first 1000 samples for statistics
-                var buffer = new byte[Math.Min(2000, (int)reader.Length)]; // 1000 samples max
-                var bytesRead = reader.Read(buffer, 0, buffer.Length);
-
-                long totalSamples = 0;
-                long zeroSamples = 0;
-                long minSample = long.MaxValue;
-                long maxSample = long.MinValue;
-
-                for (int i = 0; i < bytesRead; i += 2)
-                {
-                    if (i + 1 >= bytesRead) break;
-                    short sample = BitConverter.ToInt16(buffer, i);
-                    totalSamples++;
-                    if (sample == 0) zeroSamples++;
-                    if (sample < minSample) minSample = sample;
-                    if (sample > maxSample) maxSample = sample;
-                }
-
-                var zeroPercentage = totalSamples > 0 ? (zeroSamples * 100.0 / totalSamples) : 0;
-
-                return new WavAnalysisResult
-                {
-                    Length = reader.TotalTime.ToString(@"hh\:mm\:ss"),
-                    FileSizeMB = fileInfo.Length / (1024.0 * 1024.0),
-                    SampleRate = reader.WaveFormat.SampleRate,
-                    Channels = reader.WaveFormat.Channels,
-                    BitDepth = reader.WaveFormat.BitsPerSample,
-                    FormatValid = true, // If we got here without exception, format is valid
-                    ZeroSamplesPercentage = zeroPercentage,
-                    MinSample = minSample == long.MaxValue ? 0 : minSample,
-                    MaxSample = maxSample == long.MinValue ? 0 : maxSample
-                };
+                // Create a segment of the buffer to send
+                var segment = new ArraySegment<byte>(buffer, offset, count);
+                await webSocket.SendAsync(segment, WebSocketMessageType.Binary, true, cancellationToken);
             }
             catch (Exception ex)
             {
-                Log.Warning(ex, $"{fileType} WAV analysis failed");
-                return new WavAnalysisResult
-                {
-                    Length = "analysis failed",
-                    FileSizeMB = 0,
-                    SampleRate = 0,
-                    Channels = 0,
-                    BitDepth = 0,
-                    FormatValid = false,
-                    ZeroSamplesPercentage = 0,
-                    MinSample = 0,
-                    MaxSample = 0
-                };
+                Log.Error(ex, "Failed to send {AudioType} audio data via WebSocket", audioType);
+                // Don't throw here - we don't want audio capture to fail due to network issues
             }
         }
 
-        private class WavAnalysisResult
+        private async Task StopWebSocketsAsync()
         {
-            public string Length { get; set; } = "";
-            public double FileSizeMB { get; set; }
-            public int SampleRate { get; set; }
-            public int Channels { get; set; }
-            public int BitDepth { get; set; }
-            public bool FormatValid { get; set; }
-            public double ZeroSamplesPercentage { get; set; }
-            public long MinSample { get; set; }
-            public long MaxSample { get; set; }
+            var stopTasks = new List<Task>();
+
+            // Stop system WebSocket
+            if (systemWebSocket != null)
+            {
+                stopTasks.Add(StopWebSocketAsync(systemWebSocket, "system"));
+            }
+
+            // Stop microphone WebSocket
+            if (microphoneWebSocket != null)
+            {
+                stopTasks.Add(StopWebSocketAsync(microphoneWebSocket, "microphone"));
+            }
+
+            // Wait for both to complete
+            await Task.WhenAll(stopTasks);
+
+            webSocketCts?.Cancel();
+        }
+
+        private async Task StopWebSocketAsync(ClientWebSocket webSocket, string audioType)
+        {
+            try
+            {
+                // Send a text message to signal end of recording
+                var endMessage = new ArraySegment<byte>(System.Text.Encoding.UTF8.GetBytes("stop"));
+                await webSocket.SendAsync(endMessage, WebSocketMessageType.Text, true, CancellationToken.None);
+
+                // Close the WebSocket
+                await webSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Recording stopped", CancellationToken.None);
+                Log.Information("{AudioType} WebSocket closed successfully", audioType);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Error closing {AudioType} WebSocket", audioType);
+            }
         }
 
         public async ValueTask DisposeAsync()
@@ -301,7 +241,44 @@ namespace maui_blazor_template.Services.RecordingServices
             {
                 await StopAsync();
             }
-            DisposeWritersAndCaptures();
+
+            // Dispose WebSockets
+            if (systemWebSocket != null)
+            {
+                try
+                {
+                    systemWebSocket.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Error disposing system WebSocket");
+                }
+                systemWebSocket = null;
+            }
+
+            if (microphoneWebSocket != null)
+            {
+                try
+                {
+                    microphoneWebSocket.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Error disposing microphone WebSocket");
+                }
+                microphoneWebSocket = null;
+            }
+
+            // Dispose cancellation token
+            webSocketCts?.Dispose();
+            webSocketCts = null;
+
+            // Dispose audio captures
+            try { systemCapture?.Dispose(); } catch { }
+            try { microphoneCapture?.Dispose(); } catch { }
+
+            systemCapture = null;
+            microphoneCapture = null;
         }
     }
 }
