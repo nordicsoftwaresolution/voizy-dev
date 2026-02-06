@@ -350,7 +350,7 @@ public static class LoggingService
     private static string GetSafeAppName(string appTitle)
     {
         // Use a simple app directory name
-        return "Voizy-Dev";
+        return "Voizy";
     }
 
     private static string GetSafeFileName(string name)
@@ -360,6 +360,7 @@ public static class LoggingService
         return string.IsNullOrWhiteSpace(sanitized) ? "app" : sanitized;
     }
 }
+
 
 
 

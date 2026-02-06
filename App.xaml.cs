@@ -18,9 +18,9 @@ public partial class App : Microsoft.Maui.Controls.Application
 
 {
 #if DEBUG
-	public const string AppTitle = "Voizy Dev"; //Title in title bar
+	public const string AppTitle = "Voizy"; //Title in title bar
 #else
-	public const string AppTitle = "Voizy Dev"; //Title in title bar
+	public const string AppTitle = "Voizy"; //Title in title bar
 #endif
 
 	private readonly IServiceProvider _serviceProvider;
@@ -202,6 +202,7 @@ public partial class App : Microsoft.Maui.Controls.Application
 	}
 #endif
 }
+
 
 
 

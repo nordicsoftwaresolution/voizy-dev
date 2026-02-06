@@ -22,15 +22,15 @@
         <Nullable>enable</Nullable>
 
         <!-- Display name -->
-        <ApplicationTitle>Voizy Dev</ApplicationTitle>
-        <DisplayName>Voizy Dev</DisplayName>
+        <ApplicationTitle>Voizy</ApplicationTitle>
+        <DisplayName>Voizy</DisplayName>
 
         <!-- App Identifier -->
-        <ApplicationId>Voizy Dev</ApplicationId>
+        <ApplicationId>Voizy</ApplicationId>
 
         <!-- Versions -->
         <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
-        <ApplicationVersion>7</ApplicationVersion>
+        <ApplicationVersion>9</ApplicationVersion>
 
         <!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
         <WindowsPackageType>None</WindowsPackageType>
@@ -95,6 +95,8 @@
     </ItemGroup>
 
 </Project>
+
+
 
 
 

@@ -17,4 +17,7 @@ public sealed class Settings
 	public string DebugRefreshToken { get; set; } = "cj2schjsitxg";
 	
 #endif
+
+
 }
+

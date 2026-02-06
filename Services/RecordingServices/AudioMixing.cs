@@ -90,6 +90,7 @@ namespace maui_blazor_template.Services.RecordingServices
                 CreateNoWindow = true
             };
 
+            var stopwatch = Stopwatch.StartNew();
             Process? process;
             try
             {
@@ -142,6 +143,7 @@ namespace maui_blazor_template.Services.RecordingServices
 
                 if (process.ExitCode != 0)
                 {
+                    stopwatch.Stop();
                     string error;
                     try
                     {
@@ -155,6 +157,8 @@ namespace maui_blazor_template.Services.RecordingServices
                     Log.Error("FFmpeg processing failed: {Error}", error);
                     throw new InvalidOperationException($"ffmpeg fel: {error}");
                 }
+
+                stopwatch.Stop();
             }
 
             // Check if we should save files
@@ -248,13 +252,15 @@ namespace maui_blazor_template.Services.RecordingServices
                 ? $"{Environment.NewLine}{durationLog}{Environment.NewLine}File format: {formatText}{Environment.NewLine}File size: {sizeText}{Environment.NewLine}Sample rate: {sampleRateText}{Environment.NewLine}Channels: {channelsText}{Environment.NewLine}Codec: {codecText}{Environment.NewLine}Bitrate: {bitrateText}{Environment.NewLine}Audio stream count: {metadata.AudioStreamCount}"
                 : $"{Environment.NewLine}File format: {formatText}{Environment.NewLine}File size: {sizeText}{Environment.NewLine}Sample rate: {sampleRateText}{Environment.NewLine}Channels: {channelsText}{Environment.NewLine}Codec: {codecText}{Environment.NewLine}Bitrate: {bitrateText}{Environment.NewLine}Audio stream count: {metadata.AudioStreamCount}";
 
+            var elapsedTime = stopwatch.Elapsed.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture) + "ms";
+
             if (batchNumber.HasValue)
             {
-                Log.Information("Done FFMPEG | Batch {Batch}{Metadata}", batchNumber.Value, metadataLog);
+                Log.Information("Done ffmpeg {ElapsedTime} | Batch {Batch}{Metadata}", elapsedTime, batchNumber.Value, metadataLog);
             }
             else
             {
-                Log.Information("Done FFMPEG{Metadata}", metadataLog);
+                Log.Information("Done ffmpeg {ElapsedTime}{Metadata}", elapsedTime, metadataLog);
             }
 
             return outputMixedAudioPath;
