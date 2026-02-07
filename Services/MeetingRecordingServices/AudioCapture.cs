@@ -26,7 +26,7 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
         private volatile bool isStarted;
 
 #pragma warning disable CS1998 // Async method lacks 'await' operators and will run synchronously
-        public async Task StartAsync(string? microphoneDeviceId = null, CancellationToken cancellationToken = default)
+        public async Task StartAsync(string? microphoneDeviceId = null, string? sessionId = null, CancellationToken cancellationToken = default)
         {
             if (isStarted)
             {

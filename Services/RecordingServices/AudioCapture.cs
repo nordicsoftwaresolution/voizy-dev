@@ -23,7 +23,7 @@ namespace maui_blazor_template.Services.RecordingServices
 
         private volatile bool isStarted;
 
-        public async Task StartAsync(string? microphoneDeviceId = null, CancellationToken cancellationToken = default)
+        public async Task StartAsync(string? microphoneDeviceId = null, string? sessionId = null, CancellationToken cancellationToken = default)
         {
             if (isStarted)
             {
@@ -34,7 +34,7 @@ namespace maui_blazor_template.Services.RecordingServices
             try
             {
                 // Connect to WebSockets first
-                await ConnectWebSocketsAsync(cancellationToken);
+                await ConnectWebSocketsAsync(sessionId, cancellationToken);
 
                 // System capture with its native format
                 systemCapture = new WasapiLoopbackCapture();
@@ -83,7 +83,6 @@ namespace maui_blazor_template.Services.RecordingServices
                 microphoneCapture.StartRecording();
 
                 Log.Information("----------------->Start Audio Capture (WebSocket streaming)<----------------");
-                Log.Information("Streaming to: wss://api.voizy.se/ws/audio");
             }
             catch (Exception ex)
             {
@@ -125,13 +124,16 @@ namespace maui_blazor_template.Services.RecordingServices
             await StopWebSocketsAsync();
         }
 
-        private async Task ConnectWebSocketsAsync(CancellationToken cancellationToken)
+        private async Task ConnectWebSocketsAsync(string? sessionId, CancellationToken cancellationToken)
         {
             webSocketCts = new CancellationTokenSource();
 
+            // Use provided session ID or generate one
+            var actualSessionId = sessionId ?? DateTime.UtcNow.ToString("dd_MM_yyyy-HH_mm");
+
             // Connect to system audio WebSocket
             systemWebSocket = new ClientWebSocket();
-            var systemUri = new Uri("wss://api.voizy.se/ws/system");
+            var systemUri = new Uri($"wss://api.voizy.se/ws/system/{actualSessionId}");
 
             try
             {
@@ -147,7 +149,7 @@ namespace maui_blazor_template.Services.RecordingServices
 
             // Connect to microphone audio WebSocket
             microphoneWebSocket = new ClientWebSocket();
-            var microphoneUri = new Uri("wss://api.voizy.se/ws/microphone");
+            var microphoneUri = new Uri($"wss://api.voizy.se/ws/microphone/{actualSessionId}");
 
             try
             {
@@ -227,7 +229,6 @@ namespace maui_blazor_template.Services.RecordingServices
 
                 // Close the WebSocket
                 await webSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Recording stopped", CancellationToken.None);
-                Log.Information("{AudioType} WebSocket closed successfully", audioType);
             }
             catch (Exception ex)
             {

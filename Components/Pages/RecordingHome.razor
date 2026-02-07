@@ -224,6 +224,8 @@
                     else
                     {
                         recordingPipeline = new RecordingPipeline(Authentication, UserData, ProfileData, AppSettings);
+                        // Subscribe to pipeline error events
+                        ((RecordingPipeline)recordingPipeline).PipelineError += OnPipelineError;
                     }
                     await recordingPipeline.StartRecordingAsync(selectedMicrophoneId);
                     StartTimer();
@@ -262,6 +264,26 @@
 
     private async Task StopAndSaveRecording()
     {
+        // Check if there's a pipeline error
+        if (recordingPipeline?.HasPipelineError == true)
+        {
+            ShowStatusMessage("Fel i program, kontakta support.", "error");
+            return;
+        }
+
+        await StopAndSaveRecordingInternal();
+    }
+
+    private async Task StopAndSaveRecordingInternal()
+    {
+        // Check if there's a pipeline error
+        if (recordingPipeline?.HasPipelineError == true)
+        {
+            Log.Information("Pipeline error detected in StopAndSaveRecordingInternal, showing error message");
+            ShowStatusMessage("Fel i program, kontakta support.", "error");
+            return;
+        }
+
         if (recordingPipeline == null)
         {
             ShowStatusMessage("Fel i program, kontakta support.", "error");
@@ -276,6 +298,7 @@
 
         try
         {
+            Log.Information("Done streaming");
             isSaving = true;
             isPlaying = false;
             isPaused = false;
@@ -297,23 +320,58 @@
             else
             {
                 var sessionId = ((RecordingPipeline)recordingPipeline).CurrentSessionId;
-                Log.Information("[UI] Using session ID: {SessionId} for recording stop", sessionId);
                 await ((RecordingPipeline)recordingPipeline).StopAndSaveRecordingAsync(conversationName, currentRecordingLength, recordingName, selectedTemplate, sessionId, OnRecordingComplete);
             }
 
-            // Reset for next recording
+            // Clean up resources and reset for next recording
+            await CleanupRecordingPipelineAsync();
             conversationName = "";
-            recordingPipeline = null;
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Failed to save recording");
             ShowStatusMessage("Fel i program, kontakta support.", "error");
+
+            // Ensure cleanup even on error
+            await CleanupRecordingPipelineAsync();
         }
         finally
         {
             isSaving = false;
         }
+    }
+
+    private async Task CleanupRecordingPipelineAsync()
+    {
+        if (recordingPipeline != null)
+        {
+            try
+            {
+                // Unsubscribe from events before disposing to prevent any race conditions
+                if (recordingPipeline is RecordingPipeline rp)
+                {
+                    rp.PipelineError -= OnPipelineError;
+                }
+
+                // Dispose of the pipeline to clean up websockets, event handlers, and other resources
+                await recordingPipeline.DisposeAsync();
+                Log.Debug("Recording pipeline disposed successfully");
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Error disposing recording pipeline");
+            }
+            finally
+            {
+                recordingPipeline = null;
+            }
+        }
+    }
+
+    private void OnPipelineError(string errorMessage)
+    {
+        Log.Information("Pipeline error event received: {ErrorMessage}", errorMessage);
+        ShowStatusMessage("Fel i program, kontakta support.", "error");
     }
 
     private void OnRecordingComplete()
@@ -476,11 +534,22 @@
 
     public void Dispose()
     {
+        // Note: Async cleanup is handled in the recording completion flow
+        // This Dispose is called when the component is being destroyed
         if (recordingTimer != null)
         {
             recordingTimer.Stop();
             recordingTimer.Dispose();
             recordingTimer = null;
+        }
+
+        // For safety, try to clean up pipeline if it still exists
+        // (though it should be cleaned up in the normal flow)
+        if (recordingPipeline != null)
+        {
+            Log.Warning("Recording pipeline still exists during component disposal - this should not happen in normal flow");
+            // Note: We can't await here since Dispose is synchronous
+            // The pipeline's DisposeAsync should handle critical cleanup
         }
     }
 

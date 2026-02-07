@@ -8,6 +8,8 @@ using System.Threading.Tasks;
 using Serilog;
 using maui_blazor_template.Services.RecordingServices.Database;
 
+public delegate void PipelineErrorEventHandler(string errorMessage);
+
 namespace maui_blazor_template.Services.RecordingServices
 {
     public class RecordingPipeline : IAsyncDisposable
@@ -17,6 +19,9 @@ namespace maui_blazor_template.Services.RecordingServices
         private bool isRecording = false;
         private string? currentMicrophoneId;
         private string? currentSessionId;
+        private bool hasPipelineError = false;
+
+        public event PipelineErrorEventHandler? PipelineError;
 
         // Constructor parameters kept for UI compatibility - not used in WebSocket streaming
         private readonly Authentication _authentication;
@@ -25,6 +30,7 @@ namespace maui_blazor_template.Services.RecordingServices
         private readonly Settings _settings;
 
         public bool IsRecording => isRecording;
+        public bool HasPipelineError => hasPipelineError;
     public string? CurrentSessionId => currentSessionId;
 
         public RecordingPipeline(Authentication authentication, UserData userData, ProfileData profileData, Settings settings)
@@ -45,11 +51,12 @@ namespace maui_blazor_template.Services.RecordingServices
             try
             {
                 // Generate session ID for this recording (will be overridden if provided in StopAndSaveRecordingAsync)
-                currentSessionId = DateTime.UtcNow.ToString("dd_MM_yyyy-HH_mm");
+                currentSessionId = DateTime.UtcNow.ToString("dd_MM_yyyy-HH_mm_ss");
+                Log.Information("Generated session ID: {SessionId}", currentSessionId);
 
                 audioCapture = new AudioCapture();
                 currentMicrophoneId = microphoneId;
-                await audioCapture.StartAsync(microphoneId);
+                await audioCapture.StartAsync(microphoneId, currentSessionId);
                 isRecording = true;
             }
             catch (Exception ex)
@@ -79,14 +86,10 @@ namespace maui_blazor_template.Services.RecordingServices
             // Use provided sessionId or fall back to generated one
             var sessionIdToUse = sessionId ?? currentSessionId;
 
-            Log.Information("Stop Recording Pipeline (WebSocket streaming) - Session: {SessionId}", sessionIdToUse);
-
             try
             {
                 // Stop audio capture (this will close WebSocket and signal end of recording)
                 await audioCapture.StopAsync();
-
-                Log.Information("Recording stopped successfully - raw PCM data streamed to server");
 
                 // Connect to status WebSocket and wait for pipeline completion
                 if (!string.IsNullOrEmpty(sessionIdToUse))
@@ -116,18 +119,13 @@ namespace maui_blazor_template.Services.RecordingServices
         {
             try
             {
-                Log.Information("[CLIENT] Using session ID for WebSocket: {SessionId}, current client time: {Time}",
-                               sessionId, DateTime.Now.ToString("dd_MM_yyyy-HH_mm"));
-
+                Log.Information("Opening status websocket for session: {SessionId}", sessionId);
                 statusWebSocket = new ClientWebSocket();
                 var uri = new Uri($"wss://api.voizy.se/ws/session/{sessionId}");
 
-                Log.Information("Connecting to status WebSocket for session: {SessionId}", sessionId);
-
                 using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromMinutes(10));
                 await statusWebSocket.ConnectAsync(uri, cancellationTokenSource.Token);
-
-                Log.Information("Connected to status WebSocket, waiting for pipeline completion");
+                Log.Information("Status websocket connected successfully for session: {SessionId}", sessionId);
 
                 // Listen for completion message
                 await ReceiveStatusMessagesAsync(onSuccess, cancellationTokenSource.Token);
@@ -154,14 +152,12 @@ namespace maui_blazor_template.Services.RecordingServices
                     if (result.MessageType == WebSocketMessageType.Text)
                     {
                         var message = Encoding.UTF8.GetString(buffer, 0, result.Count);
-                        Log.Information("[CLIENT] Received WebSocket message: {Message}", message);
 
                         var statusMessage = JsonSerializer.Deserialize<StatusMessage>(message);
-                        Log.Information("[CLIENT] Deserialized message - Event: '{Event}', SessionId: '{SessionId}', Full object: {@StatusMessage}", statusMessage?.Event, statusMessage?.SessionId, statusMessage);
 
                         if (statusMessage?.Event == "pipeline_completed")
                         {
-                            Log.Information("Pipeline completion received for session: {SessionId}", statusMessage.SessionId);
+                            Log.Information("----------------->Done Backend Server<-----------------");
 
                             // Show UI immediately
                             onSuccess?.Invoke();
@@ -180,8 +176,6 @@ namespace maui_blazor_template.Services.RecordingServices
                                     CancellationToken.None
                                 );
 
-                                Log.Information("Acknowledgment sent to server for session: {SessionId}", statusMessage.SessionId);
-
                                 // Wait for server to close the connection
                                 // Don't close from our side - let server close gracefully
                                 break;
@@ -196,6 +190,22 @@ namespace maui_blazor_template.Services.RecordingServices
                                 }
                                 break;
                             }
+                        }
+                        else if (statusMessage?.Event == "pipeline_error")
+                        {
+                            Log.Information("Received pipeline_error event: {Error} for session {SessionId}", statusMessage.Error, statusMessage.SessionId);
+                            hasPipelineError = true;
+                            Log.Information("Set hasPipelineError to true");
+
+                            // Raise event to notify UI immediately
+                            PipelineError?.Invoke(statusMessage.Error ?? "Unknown pipeline error");
+
+                            // Close WebSocket connection
+                            if (statusWebSocket?.State == WebSocketState.Open)
+                            {
+                                await statusWebSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Pipeline error", CancellationToken.None);
+                            }
+                            break;
                         }
                     }
                     else if (result.MessageType == WebSocketMessageType.Close)
@@ -259,5 +269,8 @@ namespace maui_blazor_template.Services.RecordingServices
 
         [JsonPropertyName("timestamp")]
         public string? Timestamp { get; set; }
+
+        [JsonPropertyName("error")]
+        public string? Error { get; set; }
     }
 }
