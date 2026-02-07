@@ -24,8 +24,10 @@ namespace maui_blazor_template.Services.RecordingServices
         /// </summary>
         /// <param name="systemAudioBase64">Base64 encoded system audio</param>
         /// <param name="microphoneAudioBase64">Base64 encoded microphone audio</param>
+        /// <param name="recordingTemplate">The recording template type</param>
+        /// <param name="sessionId">The session ID for this recording</param>
         /// <returns>True if successful, false otherwise</returns>
-        public async Task<bool> SendAudioDataToUbuntuAsync(string systemAudioBase64, string microphoneAudioBase64)
+        public async Task<bool> SendAudioDataToUbuntuAsync(string systemAudioBase64, string microphoneAudioBase64, string? recordingTemplate = null, string? sessionId = null)
         {
             try
             {
@@ -36,6 +38,8 @@ namespace maui_blazor_template.Services.RecordingServices
                 {
                     systemAudio = systemAudioBase64,
                     microphoneAudio = microphoneAudioBase64,
+                    recordingTemplate = recordingTemplate,
+                    sessionId = sessionId,
                     timestamp = DateTime.UtcNow.ToString("o") // ISO 8601 format
                 };
 
@@ -79,15 +83,17 @@ namespace maui_blazor_template.Services.RecordingServices
         /// </summary>
         /// <param name="systemAudioBase64">Base64 encoded system audio</param>
         /// <param name="microphoneAudioBase64">Base64 encoded microphone audio</param>
+        /// <param name="recordingTemplate">The recording template type</param>
+        /// <param name="sessionId">The session ID for this recording</param>
         /// <param name="maxRetries">Maximum number of retry attempts</param>
         /// <returns>True if successful, false otherwise</returns>
-        public async Task<bool> SendAudioDataToUbuntuWithRetryAsync(string systemAudioBase64, string microphoneAudioBase64, int maxRetries = 3)
+        public async Task<bool> SendAudioDataToUbuntuWithRetryAsync(string systemAudioBase64, string microphoneAudioBase64, string? recordingTemplate = null, string? sessionId = null, int maxRetries = 3)
         {
             for (int attempt = 1; attempt <= maxRetries; attempt++)
             {
                 Log.Information("Attempting to send audio data to Ubuntu server (attempt {Attempt}/{MaxRetries})", attempt, maxRetries);
 
-                var success = await SendAudioDataToUbuntuAsync(systemAudioBase64, microphoneAudioBase64);
+                var success = await SendAudioDataToUbuntuAsync(systemAudioBase64, microphoneAudioBase64, recordingTemplate, sessionId);
 
                 if (success)
                 {

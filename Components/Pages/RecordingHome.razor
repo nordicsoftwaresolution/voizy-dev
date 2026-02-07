@@ -292,11 +292,13 @@
 
             if (selectedTemplate == "Mötesanteckning")
             {
-                await ((MeetingRecordingPipeline)recordingPipeline).StopAndSaveRecordingAsync(conversationName, currentRecordingLength, recordingName, selectedTemplate, OnRecordingComplete);
+                await ((MeetingRecordingPipeline)recordingPipeline).StopAndSaveRecordingAsync(conversationName, currentRecordingLength, recordingName, selectedTemplate, null, OnRecordingComplete);
             }
             else
             {
-                await ((RecordingPipeline)recordingPipeline).StopAndSaveRecordingAsync(conversationName, currentRecordingLength, recordingName, selectedTemplate, OnRecordingComplete);
+                var sessionId = ((RecordingPipeline)recordingPipeline).CurrentSessionId;
+                Log.Information("[UI] Using session ID: {SessionId} for recording stop", sessionId);
+                await ((RecordingPipeline)recordingPipeline).StopAndSaveRecordingAsync(conversationName, currentRecordingLength, recordingName, selectedTemplate, sessionId, OnRecordingComplete);
             }
 
             // Reset for next recording
@@ -316,12 +318,18 @@
 
     private void OnRecordingComplete()
     {
+        // Stop the loading state and show completion
+        isSaving = false;
+
         // Show success message when the entire pipeline (including database save) is complete
         // Timer reset happens when the message slides in
         var successMessage = lastRecordingTemplate == "Mötesanteckning"
             ? "Inspelning Sparad"
             : "Inspelning Sparad";
         ShowStatusMessage(successMessage, "success");
+
+        // Force UI update
+        StateHasChanged();
     }
 
     private void StartTimer()

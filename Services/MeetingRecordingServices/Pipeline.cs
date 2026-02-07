@@ -61,7 +61,7 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
             }
         }
 
-        public async Task StopAndSaveRecordingAsync(string conversationName = "", string? recordingLength = null, string? recordingName = null, string? recordingTemplate = null, Action? onSuccess = null)
+        public async Task StopAndSaveRecordingAsync(string conversationName = "", string? recordingLength = null, string? recordingName = null, string? recordingTemplate = null, string? sessionId = null, Action? onSuccess = null)
         {
             if (!isRecording || audioCapture == null)
             {
@@ -98,7 +98,10 @@ namespace maui_blazor_template.Services.MeetingRecordingServices
                             audioCapture.TempSystemPath,
                             audioCapture.TempMicrophonePath,
                             outputFileName,
-                            _settings
+                            _settings,
+                            batchNumber: null,
+                            recordingTemplate,
+                            sessionId
                         ).ConfigureAwait(false);
                     }
                     catch (Exception ex)

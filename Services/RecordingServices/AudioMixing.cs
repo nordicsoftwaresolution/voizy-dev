@@ -38,8 +38,10 @@ namespace maui_blazor_template.Services.RecordingServices
         /// </summary>
         /// <param name="systemWavPath">Path to system audio WAV file</param>
         /// <param name="microphoneWavPath">Path to microphone audio WAV file</param>
+        /// <param name="recordingTemplate">The recording template type</param>
+        /// <param name="sessionId">The session ID for this recording</param>
         /// <returns>True if successfully sent to Ubuntu, false otherwise</returns>
-        public static async Task<bool> SendRawPcmToUbuntuAsync(string systemWavPath, string microphoneWavPath, Settings settings, int? batchNumber = null)
+        public static async Task<bool> SendRawPcmToUbuntuAsync(string systemWavPath, string microphoneWavPath, Settings settings, int? batchNumber = null, string? recordingTemplate = null, string? sessionId = null)
         {
             if (!File.Exists(systemWavPath))
             {
@@ -77,7 +79,7 @@ namespace maui_blazor_template.Services.RecordingServices
 
                 // Send to Ubuntu server
                 using var ubuntuApi = new UbuntuApi();
-                var success = await ubuntuApi.SendAudioDataToUbuntuWithRetryAsync(systemAudioBase64, microphoneAudioBase64);
+                var success = await ubuntuApi.SendAudioDataToUbuntuWithRetryAsync(systemAudioBase64, microphoneAudioBase64, recordingTemplate, sessionId);
 
                 stopwatch.Stop();
 
@@ -112,10 +114,10 @@ namespace maui_blazor_template.Services.RecordingServices
         /// <summary>
         /// Legacy method - kept for compatibility but now sends raw PCM to Ubuntu instead of mixing
         /// </summary>
-        public static async Task<string> MixAudioFilesAsync(string systemWavPath, string microphoneWavPath, string outputFileName, Settings settings, int? batchNumber = null)
+        public static async Task<string> MixAudioFilesAsync(string systemWavPath, string microphoneWavPath, string outputFileName, Settings settings, int? batchNumber = null, string? recordingTemplate = null, string? sessionId = null)
         {
             // Instead of mixing, just send raw PCM to Ubuntu
-            var success = await SendRawPcmToUbuntuAsync(systemWavPath, microphoneWavPath, settings, batchNumber);
+            var success = await SendRawPcmToUbuntuAsync(systemWavPath, microphoneWavPath, settings, batchNumber, recordingTemplate, sessionId);
 
             if (!success)
             {
