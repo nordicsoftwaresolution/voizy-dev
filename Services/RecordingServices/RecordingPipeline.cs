@@ -94,7 +94,7 @@ namespace maui_blazor_template.Services.RecordingServices
                 // Connect to status WebSocket and wait for pipeline completion
                 if (!string.IsNullOrEmpty(sessionIdToUse))
                 {
-                    await WaitForPipelineCompletionAsync(sessionIdToUse, onSuccess);
+                    await WaitForPipelineCompletionAsync(sessionIdToUse, recordingLength, recordingName, recordingTemplate, onSuccess);
                 }
                 else
                 {
@@ -115,7 +115,7 @@ namespace maui_blazor_template.Services.RecordingServices
             }
         }
 
-        private async Task WaitForPipelineCompletionAsync(string sessionId, Action? onSuccess)
+        private async Task WaitForPipelineCompletionAsync(string sessionId, string? recordingLength, string? recordingName, string? recordingTemplate, Action? onSuccess)
         {
             try
             {
@@ -126,6 +126,37 @@ namespace maui_blazor_template.Services.RecordingServices
                 using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromMinutes(10));
                 await statusWebSocket.ConnectAsync(uri, cancellationTokenSource.Token);
                 Log.Information("Status websocket connected successfully for session: {SessionId}", sessionId);
+
+                // Send recording metadata
+                try
+                {
+                    var metadataMessage = new
+                    {
+                        @event = "recording_metadata",
+                        session_id = sessionId,
+                        recording_length = recordingLength,
+                        recording_name = recordingName,
+                        recording_template = recordingTemplate,
+                        device_id = _userData.DeviceId,
+                        user_id = _profileData.GetUserUid(),
+                        call_handler = _profileData.GetUserName()
+                    };
+                    var metadataJson = JsonSerializer.Serialize(metadataMessage);
+                    var metadataBuffer = Encoding.UTF8.GetBytes(metadataJson);
+
+                    await statusWebSocket.SendAsync(
+                        new ArraySegment<byte>(metadataBuffer),
+                        WebSocketMessageType.Text,
+                        true,
+                        CancellationToken.None
+                    );
+
+                    Log.Information("Sent recording metadata: length={RecordingLength}, name={RecordingName}, template={RecordingTemplate}, device={DeviceId}, user={UserId}, handler={CallHandler}", recordingLength, recordingName, recordingTemplate, _userData.DeviceId, _profileData.GetUserUid(), _profileData.GetUserName());
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Failed to send recording metadata");
+                }
 
                 // Listen for completion message
                 await ReceiveStatusMessagesAsync(onSuccess, cancellationTokenSource.Token);
