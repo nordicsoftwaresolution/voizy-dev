@@ -50,6 +50,7 @@ public static class MauiProgram
 		//builder.Services.AddSingleton<AudioCapture>();
 		builder.Services.AddSingleton<MicrophoneService>();
 		builder.Services.AddSingleton<WebSocketService>();
+		builder.Services.AddSingleton<SystemAudioCapture>();
 		builder.Services.AddSingleton<DictionaryInsertJson>();
 		builder.Services.AddSingleton<DictionaryReadJson>();
 		builder.Services.AddSingleton<DictionaryDeleteJson>();

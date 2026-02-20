@@ -12,6 +12,7 @@ docker compose logs -f app
 docker compose logs -f nginx
 docker logs a7bda5c99ad6  --tail 100 #app container
 docker logs 19ae83946da1 --tail 100 #nginx container
+docker compose exec app sh -c "tail -f /app/tmp/log_20_02_2026.log"
 
 
 systemctl status
@@ -25,12 +26,14 @@ sudo timedatectl set-timezone Europe/Stockholm
 
 
 #Till server
-scp -r "C:\Users\Vilhe\1. Development\server\voizy-v2-server\*" root@46.62.232.48:/opt/
-
+scp -r "C:\Users\Vilhe\1. Development\6. Desktop Appar\Voizy\voizy-v2-server\*" root@46.62.232.48:/opt/
 
 
 #Från server
+ssh root@46.62.232.48 "cd /opt && docker compose exec -T app tar -C /app/tmp -cf - ." | tar -xf - -C "C:\Users\Vilhe\1. Development\6. Desktop Appar\Voizy\voizy-v2-server\app\tmp"
 
 
+
+#Kom i håg
 root@voizy-v2:/# = root-katalogen, högst upp i hela filsystemet. Allt ligger under den.
 root@voizy-v2:~# = root-användaren, superadmin i Linux.

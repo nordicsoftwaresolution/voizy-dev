@@ -9,6 +9,7 @@
 
 @inject MicrophoneService MicrophoneService
 @inject WebSocketService WebSocketService
+@inject SystemAudioCapture SystemAudioCapture
 
 @implements IDisposable
 
@@ -212,6 +213,7 @@
                 else
                 {
                     await WebSocketService.ConnectAsync();
+                    await SystemAudioCapture.StartAsync(WebSocketService);
                     // Start new recording
                     StartTimer();
                 }
@@ -229,6 +231,7 @@
             // Pause recording
             isPlaying = false;
             isPaused = true;
+            await SystemAudioCapture.StopAsync();
             StopTimer();
         }
     }
@@ -247,6 +250,7 @@
             isPlaying = false;
             isPaused = false;
 
+            await SystemAudioCapture.StopAsync();
             await WebSocketService.CloseAsync();
 
             StopTimer();
