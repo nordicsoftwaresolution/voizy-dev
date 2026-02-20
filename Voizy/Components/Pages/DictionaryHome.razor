@@ -1,0 +1,286 @@
+@page "/dictionary-home"
+@using maui_blazor_template.Services
+@using Serilog
+@using System.Threading.Tasks
+@inject Hotkey Hotkey
+@inject AudioCapture AudioCapture
+@inject DictationSelect DictationSelect
+@inject DictationDelete DictationDelete
+@inject Authentication Authentication
+@inject ProfileData ProfileData
+@inject IJSRuntime JSRuntime
+@implements IDisposable
+
+<section class="hero-banner">
+	<header class="hero-heading">
+		<div class="hero-title">
+			<h2>Välkommen @_userFirstName</h2>
+		</div>
+
+	</header>
+
+	<div class="hero-card">
+		<p class="hero-callout">Håll nere <strong>CTRL + WIN</strong> för att diktera i valfri app</p>
+		<p class="hero-subtext">Voizy fungerar i alla applikationer, e-post, meddelanden, dokument och mycket mer!</p>
+		<div class="hero-actions">
+
+			<div class="indicator @( _isPressed ? "active" : "inactive" )">
+				<span class="dot"></span>
+				<span>@(_isPressed ? "Aktiverad Ctrl + Win" : "Prova tryck och håll Ctrl + Win, prata och släpp knaparna")</span>
+			</div>
+		</div>
+	</div>
+
+	<div class="shortcut-row">
+		<div class="shortcut-card">
+			<div class="shortcut-icon">@_totalWordsCount</div>
+			<div class="shortcut-name">Ord dikterade</div>
+		</div>
+		<div class="shortcut-card">
+			<div class="shortcut-icon">98</div>
+			<div class="shortcut-name">Minuter Sparade</div>
+		</div>
+	</div>
+
+	<div class="transcript-card">
+		<div class="transcript-header">
+			<h3>Senaste diktationer</h3>
+			<span class="transcript-note">@_transcriptNote</span>
+		</div>
+		<div class="transcript-list">
+			@if (_dictations is null)
+			{
+				<div class="transcript-item">
+					<span class="transcript-day-chip">…</span>
+					<div class="transcript-meta">
+						<span class="transcript-time">--:--</span>
+					</div>
+					<div class="transcript-text muted">Hämtar från databasen…</div>
+				</div>
+			}
+			else if (_dictations.Count == 0)
+			{
+				<div class="transcript-item">
+					<span class="transcript-day-chip">—</span>
+					<div class="transcript-meta">
+						<span class="transcript-time">--:--</span>
+					</div>
+					<div class="transcript-text muted">Inga sparade dictations ännu.</div>
+				</div>
+			}
+			else
+			{
+				@foreach (var row in _dictations)
+				{
+					<div class="transcript-item">
+						<span class="transcript-day-chip">@row.DayChip</span>
+						<div class="transcript-meta">
+							<span class="transcript-time">@row.Time</span>
+						</div>
+						<div class="transcript-text">@row.Text</div>
+						<button type="button"
+								class="transcript-delete"
+								title="Ta bort"
+								aria-label="Ta bort"
+								disabled="@_isDeleting"
+								@onclick="() => DeleteRowAsync(row)">
+							<svg class="transcript-delete-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+								<path d="M3 6h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+								<path d="M8 6V4h8v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+								<path d="M6 6l1 16h10l1-16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+								<path d="M10 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+								<path d="M14 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+							</svg>
+						</button>
+					</div>
+				}
+			}
+		</div>
+	</div>
+</section>
+
+@code {
+	private bool _isPressed;
+	private bool _isSupported;
+	private string? _transcription = string.Empty;
+	private string _manualText = string.Empty;
+	private string _transcriptNote = "Hämtar från databas…";
+	private IReadOnlyList<DictationRow>? _dictations;
+	private bool _isDeleting;
+	private string _userFirstName = "Användare";
+	private int _totalWordsCount;
+	private double _savedScrollPosition;
+
+	protected override async Task OnInitializedAsync()
+	{
+		// Load user profile data
+		await ProfileData.LoadProfileDataAsync().ConfigureAwait(false);
+		var fullName = ProfileData.GetUserName();
+		if (!string.IsNullOrEmpty(fullName))
+		{
+			// Extract first name (split by space and take first part)
+			_userFirstName = fullName.Split(' ')[0];
+		}
+
+		// Subscribe to auth state changes to reload dictations after login
+		Authentication.AuthStateChanged += OnAuthStateChanged;
+
+		_isSupported = Hotkey.IsSupported;
+		if (!_isSupported)
+		{
+			return;
+		}
+
+		Hotkey.CtrlWinChanged += OnHotkeyChanged;
+		AudioCapture.TranscriptionAvailable += OnTranscriptionAvailable;
+		AudioCapture.PipelineCompleted += OnPipelineCompleted;
+		_isPressed = Hotkey.IsCtrlWinDown;
+
+		_dictations = await DictationSelect.GetRecentAsync(limit: 20).ConfigureAwait(false);
+		_transcriptNote = _dictations.Count > 0
+			? "Se vad du har dikterat"
+			: "Inga diktationer hittades";
+
+		await LoadWordCountAsync().ConfigureAwait(false);
+	}
+
+	private void OnHotkeyChanged(bool isPressed)
+	{
+		_isPressed = isPressed;
+		InvokeAsync(StateHasChanged);
+	}
+
+	private void OnTranscriptionAvailable(string? text)
+	{
+		_transcription = string.IsNullOrWhiteSpace(text) ? "(no text returned)" : text;
+		_manualText = text ?? string.Empty;
+		InvokeAsync(StateHasChanged);
+	}
+
+	private async void OnPipelineCompleted()
+	{
+		// Save current scroll position before updating content
+		_savedScrollPosition = await JSRuntime.InvokeAsync<double>("eval", "window.pageYOffset || document.documentElement.scrollTop");
+
+		await ReloadDictationsAsync().ConfigureAwait(false);
+		await LoadWordCountAsync().ConfigureAwait(false);
+
+		// Restore scroll position after content update
+		await Task.Delay(50); // Small delay to ensure DOM is updated
+		await JSRuntime.InvokeVoidAsync("eval", $"window.scrollTo(0, {_savedScrollPosition})");
+	}
+
+	private async void OnAuthStateChanged(AuthState state)
+	{
+		// Reload user profile and dictations when user logs in (e.g., after magic link callback)
+		if (state == AuthState.SignedIn)
+		{
+			// Save current scroll position before updating content
+			_savedScrollPosition = await JSRuntime.InvokeAsync<double>("eval", "window.pageYOffset || document.documentElement.scrollTop");
+
+			await ProfileData.LoadProfileDataAsync().ConfigureAwait(false);
+			var fullName = ProfileData.GetUserName();
+			if (!string.IsNullOrEmpty(fullName))
+			{
+				_userFirstName = fullName.Split(' ')[0];
+			}
+			else
+			{
+				_userFirstName = "Användare";
+			}
+			await ReloadDictationsAsync().ConfigureAwait(false);
+			await LoadWordCountAsync().ConfigureAwait(false);
+
+			// Restore scroll position after content update
+			await Task.Delay(50); // Small delay to ensure DOM is updated
+			await JSRuntime.InvokeVoidAsync("eval", $"window.scrollTo(0, {_savedScrollPosition})");
+		}
+		else if (state == AuthState.SignedOut)
+		{
+			_userFirstName = "Användare";
+		}
+		await InvokeAsync(StateHasChanged);
+	}
+
+	private async Task DeleteRowAsync(DictationRow row)
+	{
+		if (_dictations is null || _isDeleting)
+		{
+			return;
+		}
+
+		_isDeleting = true;
+		try
+		{
+			// Save current scroll position before updating content
+			_savedScrollPosition = await JSRuntime.InvokeAsync<double>("eval", "window.pageYOffset || document.documentElement.scrollTop");
+
+			var ok = await DictationDelete.DeleteByIdAsync(row.Id).ConfigureAwait(false);
+			if (!ok)
+			{
+				_transcriptNote = "Kunde inte ta bort raden";
+				return;
+			}
+
+			_dictations = _dictations.Where(x => x.Id != row.Id).ToList();
+			_transcriptNote = _dictations.Count > 0 ? "Hämtat från databas" : "Inga rader hittades i databasen";
+
+			await InvokeAsync(StateHasChanged);
+
+			// Restore scroll position after content update
+			await Task.Delay(50); // Small delay to ensure DOM is updated
+			await JSRuntime.InvokeVoidAsync("eval", $"window.scrollTo(0, {_savedScrollPosition})");
+		}
+		finally
+		{
+			_isDeleting = false;
+		}
+	}
+
+	private async Task ReloadDictationsAsync()
+	{
+		_dictations = await DictationSelect.GetRecentAsync(limit: 20).ConfigureAwait(false);
+		_transcriptNote = _dictations.Count > 0
+			? "Se vad du har dikterat"
+			: "Inga diktationer hittades";
+
+		await InvokeAsync(StateHasChanged);
+	}
+
+	private async Task LoadWordCountAsync()
+	{
+		try
+		{
+			var allTexts = await DictationSelect.GetAllDictationTextsAsync().ConfigureAwait(false);
+			_totalWordsCount = allTexts.Sum(text => CountWords(text));
+		}
+		catch (Exception ex)
+		{
+			Log.Error(ex, "Failed to load word count");
+			_totalWordsCount = 0;
+		}
+
+		await InvokeAsync(StateHasChanged);
+	}
+
+	private static int CountWords(string text)
+	{
+		if (string.IsNullOrWhiteSpace(text))
+			return 0;
+
+		// Split by whitespace and filter out empty entries
+		return text.Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).Length;
+	}
+
+	public void Dispose()
+	{
+		Authentication.AuthStateChanged -= OnAuthStateChanged;
+
+		if (_isSupported)
+		{
+			Hotkey.CtrlWinChanged -= OnHotkeyChanged;
+			AudioCapture.TranscriptionAvailable -= OnTranscriptionAvailable;
+			AudioCapture.PipelineCompleted -= OnPipelineCompleted;
+		}
+	}
+}

@@ -1,0 +1,652 @@
+@page "/saved-recordings"
+@using maui_blazor_template.Services
+@inject RecordingCallsSelect RecordingCallsSelect
+@inject RecordingCallsDelete RecordingCallsDelete
+@inject RecordingCallsUpdate RecordingCallsUpdate
+@inject NavigationManager Navigation
+
+<section class="page">
+
+
+    <!-- Call Statistics -->
+    <div class="call-statistics">
+        <!-- Total Calls Card -->
+        <div class="stat-card">
+            <div class="stat-content">
+                <div class="stat-icon phone-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"/>
+                    </svg>
+                </div>
+                <div class="stat-text">
+                    <p class="stat-label">Alla Telefonbesök</p>
+                    <p class="stat-value">@_totalRecords</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Today Card -->
+        <div class="stat-card">
+            <div class="stat-content">
+                <div class="stat-icon calendar-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M8 2v4"/>
+                        <path d="M16 2v4"/>
+                        <rect width="18" height="18" x="3" y="4" rx="2"/>
+                        <path d="M3 10h18"/>
+                    </svg>
+                </div>
+                <div class="stat-text">
+                    <p class="stat-label">Idag</p>
+                    <p class="stat-value">@GetTodaysCount()</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Average Duration Card -->
+        <div class="stat-card">
+            <div class="stat-content">
+                <div class="stat-icon message-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/>
+                    </svg>
+                </div>
+                <div class="stat-text">
+                    <p class="stat-label">Genomsnittlig Telefonbesökslängd</p>
+                    <p class="stat-value">@GetAverageDuration()</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Table Section -->
+    <div class="table-wrapper">
+        <div class="table-controls">
+            <!-- Search and Filters Row -->
+            <div class="search-filters-row">
+                <!-- Search Bar -->
+                <div class="search-container">
+                    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <path d="m21 21-4.35-4.35"></path>
+                    </svg>
+                    <input
+                        type="text"
+                        placeholder="Sök efter titel, datum..."
+                        class="search-input"
+                        @bind="_searchText"
+                        @bind:event="oninput"
+                        @bind:after="OnSearchChanged"
+                    />
+                </div>
+
+                <!-- Filter By Label and Buttons -->
+                <div class="filter-section">
+                    <span class="filter-label">Filtrera efter:</span>
+                    <button class="@GetFilterButtonClass(DateFilter.Today)" @onclick="() => ToggleDateFilter(DateFilter.Today)">Idag</button>
+                    <button class="@GetFilterButtonClass(DateFilter.ThisWeek)" @onclick="() => ToggleDateFilter(DateFilter.ThisWeek)">Denna vecka</button>
+                    <button class="@GetFilterButtonClass(DateFilter.ThisMonth)" @onclick="() => ToggleDateFilter(DateFilter.ThisMonth)">Denna månad</button>
+                    <button class="reload-button" title="Ladda om sidan" @onclick="ReloadDataAsync" disabled="@_isReloading">
+                        @if (_isReloading)
+                        {
+                            <div class="loading-container">
+                                <div class="spinner"></div>
+                                <span>Laddar om...</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <svg class="reload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path>
+                                <path d="M21 3v5h-5"></path>
+                                <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path>
+                                <path d="M8 16H3v5"></path>
+                            </svg>
+                            <span>Ladda om</span>
+                        }
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Table -->
+        <div class="table-container">
+            <table class="recordings-table">
+                <thead>
+                    <tr>
+                        <th class="table-header">Titel</th>
+                        <th class="table-header">
+                            Datum
+                        </th>
+                        <th class="table-header">Telefonbesökslängd</th>
+                        <th class="table-header">Åtgärder</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (_recordings is null)
+                    {
+                        <tr class="table-row">
+                            <td class="table-cell" colspan="4">
+                                <div class="loading-message">Hämtar från databasen…</div>
+                            </td>
+                        </tr>
+                    }
+                    else if (_recordings.Count == 0)
+                    {
+                        <tr class="table-row">
+                            <td class="table-cell" colspan="4">
+                                <div class="empty-message">Inga sparade inspelningar ännu.</div>
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var row in GetCurrentPageRecords())
+                        {
+                            <tr class="table-row">
+                                <td class="table-cell">
+                                    @if (_editingRowId == row.Id)
+                                    {
+                                        <div class="title-editor">
+                                            <div class="call-icon">
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                                                    <circle cx="12" cy="7" r="4"></circle>
+                                                </svg>
+                                            </div>
+                                            <input
+                                                type="text"
+                                                class="title-input"
+                                                @bind="_editingTitle"
+                                                @bind:event="oninput"
+                                                @onkeydown="HandleTitleKeyDown"
+                                                @onblur="SaveTitleEditAsync"
+                                                autofocus />
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="call-title" @onclick="() => StartEditingTitle(row)">
+                                            <div class="call-icon">
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                                                    <circle cx="12" cy="7" r="4"></circle>
+                                                </svg>
+                                            </div>
+                                            <span>@row.Title</span>
+                                        </div>
+                                    }
+                                </td>
+                                <td class="table-cell">@row.Date</td>
+                                <td class="table-cell">@row.Duration</td>
+                                <td class="table-cell">
+                                    <div class="action-buttons">
+                                        <button class="action-button view-button" @onclick="() => NavigateToUniqueRecordings(row)">Visa</button>
+                                        <button class="action-button delete-button" @onclick="() => ShowDeleteDialog(row)">
+                                            <svg class="delete-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                                <path d="M3 6h18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                                                <path d="M8 6V4h8v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                                                <path d="M6 6l1 16h10l1-16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                                                <path d="M10 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                                                <path d="M14 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination Info -->
+        <div class="pagination-section">
+            <p class="pagination-info">
+                Visar <span class="pagination-highlight">@GetStartRecordNumber()</span>-<span class="pagination-highlight">@GetEndRecordNumber()</span> av <span class="pagination-highlight">@GetFilteredTotalCount()</span> resultat
+            </p>
+            <div class="pagination-buttons">
+                <button class="pagination-button prev-button" @onclick="GoToPreviousPageAsync" disabled="@(!CanGoToPreviousPage)">Föregående</button>
+                <button class="pagination-button next-button" @onclick="GoToNextPageAsync" disabled="@(!CanGoToNextPage)">Nästa</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Dialog -->
+    @if (_showDeleteDialog && _rowToDelete is not null)
+    {
+        <div class="delete-dialog-overlay" @onclick="HideDeleteDialog">
+            <div class="delete-dialog" @onclick:stopPropagation="true">
+                <div class="delete-dialog-content">
+                    <h3 class="delete-dialog-title">Bekräfta radering</h3>
+                    <p class="delete-dialog-message">
+                        Är du säker på att du vill ta bort inspelningen"?
+                    </p>
+                  
+                    <div class="delete-dialog-actions">
+                        <button class="delete-dialog-button cancel-button" @onclick="HideDeleteDialog" disabled="@_isDeleting">Avbryt</button>
+                        <button class="delete-dialog-button confirm-button" @onclick="ConfirmDeleteAsync" disabled="@_isDeleting">
+                            @(_isDeleting ? "Tar bort..." : "Ta bort")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private enum DateFilter
+    {
+        None,
+        Today,
+        ThisWeek,
+        ThisMonth
+    }
+
+    private IReadOnlyList<RecordingRow>? _recordings;
+    private int _currentPage = 1;
+    private const int _pageSize = 50; // API batch size
+    private const int _displayPageSize = 10; // UI display size
+    private int _totalRecords = 0;
+    private bool _showDeleteDialog;
+    private RecordingRow? _rowToDelete;
+    private bool _isDeleting;
+    private bool _isReloading;
+    private string _searchText = string.Empty;
+    private DateFilter _activeDateFilter = DateFilter.None;
+    private string? _editingRowId;
+    private string _editingTitle = string.Empty;
+
+    private IReadOnlyList<RecordingRow> FilteredRecordings
+    {
+        get
+        {
+            if (_recordings == null)
+            {
+                return Array.Empty<RecordingRow>();
+            }
+
+            var recordings = _recordings.AsEnumerable();
+
+            // Apply date filter first
+            if (_activeDateFilter != DateFilter.None)
+            {
+                recordings = recordings.Where(r => IsRecordingInDateRange(r, _activeDateFilter));
+            }
+
+            // Apply search filter
+            if (!string.IsNullOrWhiteSpace(_searchText))
+            {
+                var searchTerm = _searchText.Trim().ToLowerInvariant();
+                recordings = recordings.Where(r =>
+                    (r.Title != null && r.Title.ToLowerInvariant().Contains(searchTerm)) ||
+                    (r.Date != null && r.Date.ToLowerInvariant().Contains(searchTerm))
+                );
+            }
+
+            return recordings.ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadRecordingsAsync().ConfigureAwait(false);
+    }
+
+    private async Task LoadRecordingsAsync()
+    {
+        var offset = (_currentPage - 1) * _pageSize;
+        var (records, totalCount) = await RecordingCallsSelect.GetRecentAsync(limit: _pageSize, offset: offset).ConfigureAwait(false);
+        _recordings = records;
+
+        // If content-range header didn't give us a count, fallback to separate count query
+        if (totalCount == 0)
+        {
+            _totalRecords = await RecordingCallsSelect.GetTotalCountAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            _totalRecords = totalCount;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task GoToPreviousPageAsync()
+    {
+        if (_currentPage > 1)
+        {
+            _currentPage--;
+            // Only load from API if we don't have the data for this page
+            if (!HasDataForCurrentPage())
+            {
+                await LoadRecordingsAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    private async Task GoToNextPageAsync()
+    {
+        _currentPage++;
+        // Only load from API if we don't have the data for this page
+        if (!HasDataForCurrentPage())
+        {
+            await LoadRecordingsAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private bool CanGoToPreviousPage => _currentPage > 1;
+    private bool CanGoToNextPage => (_currentPage * _displayPageSize < FilteredRecordings.Count);
+
+    private bool HasDataForCurrentPage()
+    {
+        if (_recordings == null) return false;
+        var startIndex = (_currentPage - 1) * _displayPageSize;
+        var endIndex = startIndex + _displayPageSize;
+        return startIndex < _recordings.Count;
+    }
+
+    private IReadOnlyList<RecordingRow> GetCurrentPageRecords()
+    {
+        var filteredRecordings = FilteredRecordings;
+        if (filteredRecordings.Count == 0) return Array.Empty<RecordingRow>();
+        var startIndex = (_currentPage - 1) * _displayPageSize;
+        var endIndex = Math.Min(startIndex + _displayPageSize, filteredRecordings.Count);
+        return filteredRecordings.Skip(startIndex).Take(_displayPageSize).ToList();
+    }
+
+    private int GetTodaysCount()
+    {
+        var filteredRecordings = FilteredRecordings;
+        if (filteredRecordings.Count == 0)
+            return 0;
+
+        var today = DateTime.Now.Date;
+        return filteredRecordings.Count(row =>
+        {
+            if (DateTime.TryParse(row.Date.Split(' ')[0], out var rowDate))
+            {
+                return rowDate.Date == today;
+            }
+            return false;
+        });
+    }
+
+    private bool IsRecordingInDateRange(RecordingRow recording, DateFilter filter)
+    {
+        if (string.IsNullOrWhiteSpace(recording.Date) || !DateTime.TryParse(recording.Date.Split(' ')[0], out var recordingDate))
+        {
+            return false;
+        }
+
+        var now = DateTime.Now;
+        return filter switch
+        {
+            DateFilter.Today => recordingDate.Date == now.Date,
+            DateFilter.ThisWeek => IsInThisWeek(recordingDate, now),
+            DateFilter.ThisMonth => IsInThisMonth(recordingDate, now),
+            _ => true
+        };
+    }
+
+    private bool IsInThisWeek(DateTime recordingDate, DateTime now)
+    {
+        // Calculate Monday of the current week (weeks run Monday to Sunday)
+        var startOfWeek = now.DayOfWeek == DayOfWeek.Sunday
+            ? now.Date.AddDays(-6) // If Sunday, go back 6 days to Monday
+            : now.Date.AddDays(-(int)now.DayOfWeek + 1); // Otherwise, go back to Monday
+
+        var endOfWeek = startOfWeek.AddDays(6); // Sunday
+        return recordingDate.Date >= startOfWeek && recordingDate.Date <= endOfWeek;
+    }
+
+    private bool IsInThisMonth(DateTime recordingDate, DateTime now)
+    {
+        var startOfMonth = new DateTime(now.Year, now.Month, 1);
+        var endOfMonth = startOfMonth.AddMonths(1).AddDays(-1);
+        return recordingDate.Date >= startOfMonth && recordingDate.Date <= endOfMonth;
+    }
+
+    private int GetStartRecordNumber()
+    {
+        if (_recordings == null || _recordings.Count == 0)
+            return 0;
+        return ((_currentPage - 1) * _displayPageSize) + 1;
+    }
+
+    private int GetEndRecordNumber()
+    {
+        var filteredRecordings = FilteredRecordings;
+        if (filteredRecordings.Count == 0)
+            return 0;
+        var currentPageRecords = GetCurrentPageRecords();
+        return ((_currentPage - 1) * _displayPageSize) + currentPageRecords.Count;
+    }
+
+    private int GetFilteredTotalCount()
+    {
+        return FilteredRecordings.Count;
+    }
+
+    private void OnSearchChanged()
+    {
+        _currentPage = 1; // Reset to first page when search changes
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleDateFilter(DateFilter filter)
+    {
+        if (_activeDateFilter == filter)
+        {
+            // If clicking the same filter, remove it
+            _activeDateFilter = DateFilter.None;
+        }
+        else
+        {
+            // Set new filter
+            _activeDateFilter = filter;
+        }
+
+        _currentPage = 1; // Reset to first page when filter changes
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ReloadDataAsync()
+    {
+        if (_isReloading)
+            return;
+
+        _isReloading = true;
+
+        try
+        {
+            // Reset all filters and pagination
+            _currentPage = 1;
+            _searchText = string.Empty;
+            _activeDateFilter = DateFilter.None;
+
+            await LoadRecordingsAsync();
+        }
+        finally
+        {
+            _isReloading = false;
+        }
+    }
+
+    private string GetFilterButtonClass(DateFilter filter)
+    {
+        return _activeDateFilter == filter ? "filter-button active" : "filter-button";
+    }
+
+    private string GetAverageDuration()
+    {
+        var filteredRecordings = FilteredRecordings;
+        if (filteredRecordings.Count == 0)
+            return "00:00";
+
+        var totalSeconds = 0;
+        var validCount = 0;
+
+        foreach (var row in filteredRecordings)
+        {
+            // Parse MM:SS format (e.g., "05:23")
+            if (!string.IsNullOrWhiteSpace(row.Duration) && row.Duration.Contains(':'))
+            {
+                var parts = row.Duration.Split(':');
+                if (parts.Length == 2 &&
+                    int.TryParse(parts[0], out var minutes) &&
+                    int.TryParse(parts[1], out var seconds))
+                {
+                    totalSeconds += (minutes * 60) + seconds;
+                    validCount++;
+                }
+            }
+        }
+
+        if (validCount == 0)
+            return "00:00";
+
+        var averageSeconds = totalSeconds / validCount;
+        var averageMinutes = averageSeconds / 60;
+        var averageRemainingSeconds = averageSeconds % 60;
+        return $"{averageMinutes:D2}:{averageRemainingSeconds:D2}";
+    }
+
+    private void NavigateToUniqueRecordings(RecordingRow row)
+    {
+        Navigation.NavigateTo($"/saved-recordings-unique?id={row.Id}");
+    }
+
+    private void ShowDeleteDialog(RecordingRow row)
+    {
+        _rowToDelete = row;
+        _showDeleteDialog = true;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void HideDeleteDialog()
+    {
+        _showDeleteDialog = false;
+        _rowToDelete = null;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_rowToDelete is null || _isDeleting)
+            return;
+
+        _isDeleting = true;
+        try
+        {
+            var ok = await RecordingCallsDelete.DeleteByIdAsync(_rowToDelete.Id).ConfigureAwait(false);
+            if (ok)
+            {
+                // Reload the table data from the database to ensure consistency
+                await LoadRecordingsAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _isDeleting = false;
+            HideDeleteDialog();
+        }
+    }
+
+    private void StartEditingTitle(RecordingRow row)
+    {
+        _editingRowId = row.Id;
+        _editingTitle = row.Title ?? string.Empty;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SaveTitleEditAsync()
+    {
+        if (string.IsNullOrEmpty(_editingRowId))
+            return;
+
+        var trimmedTitle = _editingTitle.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedTitle))
+        {
+            // Don't allow empty titles
+            CancelTitleEdit();
+            return;
+        }
+
+        // Find the original title to check if it changed
+        var originalRow = _recordings?.FirstOrDefault(r => r.Id == _editingRowId);
+        var originalTitle = originalRow?.Title ?? string.Empty;
+
+        // If title hasn't changed, just close the editor
+        if (trimmedTitle == originalTitle.Trim())
+        {
+            CancelTitleEdit();
+            return;
+        }
+
+        try
+        {
+            var success = await RecordingCallsUpdate.UpdateRecordingFieldsAsync(
+                _editingRowId,
+                title: trimmedTitle
+            ).ConfigureAwait(false);
+
+            if (success)
+            {
+                // Update the local data
+                UpdateLocalRecordingTitle(_editingRowId, trimmedTitle);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Log error or show user feedback
+            Console.WriteLine($"Error updating title: {ex.Message}");
+        }
+        finally
+        {
+            CancelTitleEdit();
+        }
+    }
+
+    private void CancelTitleEdit()
+    {
+        _editingRowId = null;
+        _editingTitle = string.Empty;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void UpdateLocalRecordingTitle(string recordingId, string newTitle)
+    {
+        if (_recordings == null)
+            return;
+
+        // Since RecordingRow is a record (immutable), we need to create a new list
+        var updatedRecordings = _recordings.Select(r =>
+            r.Id == recordingId ? r with { Title = newTitle } : r
+        ).ToList();
+
+        _recordings = updatedRecordings;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task HandleTitleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SaveTitleEditAsync();
+        }
+        else if (e.Key == "Escape")
+        {
+            CancelTitleEdit();
+        }
+    }
+}

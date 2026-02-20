@@ -1,0 +1,169 @@
+@page "/"
+@layout Layout.EmptyLayout
+@inject NavigationManager Navigation
+@inject maui_blazor_template.Services.Authentication Auth
+@using maui_blazor_template.Services
+@using Serilog
+@implements IDisposable
+
+@if (isInitializing)
+{
+    <div class="login-container">
+        <div class="login-card">
+            <div class="login-loading">
+                <div class="login-spinner"></div>
+                <h2>Verifierar inloggning...</h2>
+                <p>Kontrollerar dina autentiseringsuppgifter</p>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="login-container">
+        <div class="login-card">
+            <div class="login-header">
+                <h1>Logga in</h1>
+                <p class="login-subtitle">för att forstätta till Voizy</p>
+            </div>
+
+            <div class="login-content">
+                <div class="login-form">
+                    <input type="email"
+                           @bind="email"
+                           @bind:event="oninput"
+                           placeholder="Ange din e-postadress"
+                           class="login-input"
+                           disabled="@isLoading" />
+
+                    <button class="login-button"
+                            @onclick="OnSendMagicLinkClicked"
+                            disabled="@isLoading">
+                        @GetButtonText()
+                    </button>
+
+                    @if (!string.IsNullOrEmpty(message))
+                    {
+                        <div class="login-message @(messageType == "error" ? "error" : "success")">
+                            @message
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private string email = "";
+    private bool isLoading = false;
+    private bool isInitializing = true;
+    private string? message;
+    private string? messageType;
+
+    protected override async Task OnInitializedAsync()
+    {
+
+
+        // Subscribe to authentication events
+        Auth.AuthStateChanged += OnAuthStateChanged;
+        Auth.InitializationCompleted += OnInitializationCompleted;
+
+        // Check authentication status
+        await CheckAuthenticationStatus();
+
+        await base.OnInitializedAsync();
+    }
+
+    private Task CheckAuthenticationStatus()
+    {
+        if (Auth.IsInitialized)
+        {
+            // Auth service is initialized, check if user is authenticated
+            if (Auth.IsAuthenticated)
+            {
+
+                Navigation.NavigateTo("/recording-home");
+                return Task.CompletedTask;
+            }
+            else
+            {
+                // User not authenticated, show login form
+                isInitializing = false;
+            }
+        }
+        else
+        {
+            // Auth service still initializing, show loading
+            isInitializing = true;
+        }
+        return Task.CompletedTask;
+    }
+
+    private void OnInitializationCompleted()
+    {
+        InvokeAsync(async () => await CheckAuthenticationStatus());
+    }
+
+    private void OnAuthStateChanged(AuthState state)
+    {
+        InvokeAsync(() =>
+        {
+            switch (state)
+            {
+                case AuthState.SignedIn:
+                    Log.Information("Authentication state changed to SignedIn, navigating to recording-home");
+                    Navigation.NavigateTo("/recording-home");
+                    break;
+                case AuthState.SignedOut:
+                case AuthState.TokenInvalid:
+                    isInitializing = false;
+                    break;
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        Auth.AuthStateChanged -= OnAuthStateChanged;
+        Auth.InitializationCompleted -= OnInitializationCompleted;
+    }
+
+    private string GetButtonText()
+    {
+        return isLoading ? "Loggar in..." : "Logga in";
+    }
+
+    private async Task OnSendMagicLinkClicked()
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            message = "Ange din e-postadress först.";
+            messageType = "error";
+            return;
+        }
+
+        isLoading = true;
+        message = null;
+        messageType = null;
+
+        try
+        {
+            await Auth.SendMagicLinkAsync(email.Trim());
+
+            message = $"Inloggningslänk skickad till {email}. Kontrollera din inkorg samt din skräppost och klicka på länken för att logga in.";
+            messageType = "success";
+            email = ""; // Clear the email field
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to send magic link to {Email}", email);
+            message = "Kunde inte skicka inloggningslänk. Försök igen.";
+            messageType = "error";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

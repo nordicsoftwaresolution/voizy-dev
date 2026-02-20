@@ -1,0 +1,88 @@
+.update-notification {
+    position: fixed;
+    top: 20px;
+    right: -400px; /* Start off-screen */
+    z-index: 1000;
+    animation: slideIn 0.5s ease-out forwards;
+    background: #f5f5f5; /* Grey background */
+    border: var(--global-border);
+    border-radius: var(--global-border-radius);
+    overflow: hidden;
+    min-width: 280px;
+}
+
+@keyframes slideIn {
+    from {
+        right: -400px;
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        right: 20px;
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.close-button {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    transition: background-color 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1001;
+}
+
+.close-button:hover {
+    background: rgba(0, 0, 0, 0.1);
+}
+
+.close-icon {
+    width: 14px;
+    height: 14px;
+    opacity: 0.6;
+}
+
+.close-icon:hover {
+    opacity: 1;
+}
+
+.notification-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 16px 16px 16px; /* Extra top padding for close button */
+    gap: 12px;
+}
+
+.notification-text {
+    color: #333; /* Dark text for grey background */
+    font-weight: 500;
+    font-size: 14px; /* Smaller font */
+    text-align: center;
+}
+
+.update-button {
+    background: #007acc; /* Blue button */
+    color: white;
+    border: none;
+    padding: 6px 12px; /* Smaller padding */
+    border-radius: 6px;
+    font-weight: 500;
+    font-size: 13px; /* Smaller font */
+    cursor: pointer;
+    transition: all 0.2s ease;
+    min-width: 100px;
+}
+
+.update-button:hover {
+    background: #0056b3;
+    transform: translateY(-1px);
+}

@@ -1,0 +1,458 @@
+@page "/recording-home"
+@using System.Collections.ObjectModel
+@using maui_blazor_template.Services
+@using maui_blazor_template.Services.RecordingServices
+@using Serilog
+@using Microsoft.Maui.Controls
+@using Microsoft.Maui.ApplicationModel
+@using System.IO
+
+@inject MicrophoneService MicrophoneService
+@inject WebSocketService WebSocketService
+
+@implements IDisposable
+
+<section class="page">
+    <!-- Call Name Input -->
+    <div class="container-call-name">
+        <div class="call-name-wrapper">
+            <input type="text"
+                   placeholder="Namnge din inspelning..."
+                   class="call-name-input"
+                   @bind="conversationName" />
+            <div class="call-name-divider"></div>
+        </div>
+    </div>
+
+    <!-- PausPlay Section -->
+    <div class="pausplay-wrapper">
+        <div class="pausplay-container">
+            <h1 class="pausplay-title">
+            @if (isSaving)
+            {
+                <span>Sparar inspelning nu...</span>
+            }
+            else if (isPlaying)
+            {
+                <span>Lyssnar...</span>
+            }
+            else if (isPaused)
+            {
+                <span>Pausad</span>
+            }
+            else
+            {
+                <span>Välkommen</span>
+            }
+            </h1>
+
+            <p class="pausplay-subtitle">
+                @if (isSaving)
+                {
+                    <span>Din Inspelning sparas nu...</span>
+                }
+                else if (isPlaying)
+                {
+                    <span>Inspelning pågår...</span>
+                }
+                else if (isPaused)
+                {
+                    <span>Inspelning pausad - tryck för att fortsätta</span>
+                }
+                else
+                {
+                    <span>Tryck på starta för att börja inspelning</span>
+                }
+            </p>
+
+            <!-- Play/Pause Button -->
+            <button class="play-pause-btn" @onclick="TogglePlayPause">
+                @if (!isPlaying)
+                {
+                    <!-- Play Icon -->
+                    <svg class="play-icon" width="18" height="18" viewBox="0 0 24 24" fill="white">
+                        <polygon points="5,3 19,12 5,21" />
+                    </svg>
+                }
+                else
+                {
+                    <!-- Pause Icon -->
+                    <svg class="pause-icon" width="18" height="18" viewBox="0 0 24 24" fill="white">
+                        <rect x="6" y="4" width="4" height="16" />
+                        <rect x="14" y="4" width="4" height="16" />
+                    </svg>
+                }
+            </button>
+
+            <!-- Timer -->
+            <div class="timer-display">@FormatTime(timer)</div>
+
+            <!-- Start Button -->
+            @if (!isPlaying)
+            {
+                <button class="start-button" @onclick="TogglePlayPause">
+                    Starta
+                </button>
+            }
+        </div>
+    </div>
+
+    <!-- Call Settings Bottom Bar -->
+    <div class="call-settings-bar">
+        <!-- Template Dropdown -->
+        <select class="template-select" @onchange="OnTemplateChange">
+            @foreach (var template in templateOptions)
+            {
+                <option value="@template" selected="@(template == selectedTemplate)">@template</option>
+            }
+        </select>
+
+
+
+
+        <!-- Microphone Selection Dropdown -->
+        <div class="microphone-selection">
+            <select class="microphone-select" @bind="selectedMicrophoneId">
+                @foreach (var mic in availableMicrophones)
+                {
+                    <option value="@mic.Id">@mic.Name</option>
+                }
+            </select>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="action-button-group">
+            <button class="action-button-primary" @onclick="StopAndSaveRecording" disabled="@isSaving">
+                @if (isSaving)
+                {
+                    <div class="loading-container">
+                        <div class="spinner"></div>
+                        <span>Sparar Inspelning</span>
+                    </div>
+                }
+                else
+                {
+                    <span>Avsluta och spara inspelning</span>
+                }
+            </button>
+            <button class="action-button-delete" title="Ta bort inspelning">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Status Message -->
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div class="status-message @statusType">
+            @statusMessage
+        </div>
+    }
+</section>
+
+@code {
+    private string conversationName = "";
+    private bool isPlaying = false;
+    private bool isPaused = false;
+    private bool isSaving = false;
+    private int timer = 0;
+    private string statusMessage = "";
+    private string statusType = "";
+    private string selectedTemplate = "Telefonbesök";
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Disposed in Dispose method")]
+    private System.Timers.Timer? recordingTimer;
+    private List<string> templateOptions = new List<string>
+    {
+        "Telefonbesök",
+        "Besök Läkare",
+        "Besök Sjuksköterska"
+    };
+
+    // Microphone selection
+    private ObservableCollection<MicrophoneDevice> availableMicrophones = new();
+    private string selectedMicrophoneId = "";
+    private bool microphonePermissionGranted = false;
+
+    private string FormatTime(int seconds)
+    {
+        var min = (seconds / 60).ToString("D2");
+        var sec = (seconds % 60).ToString("D2");
+        return $"{min}:{sec}";
+    }
+
+    private void OnTemplateChange(ChangeEventArgs e)
+    {
+        selectedTemplate = e.Value?.ToString() ?? "Telefonbesök";
+    }
+
+    private async Task TogglePlayPause()
+    {
+        if (!isPlaying)
+        {
+            // Check microphone permission before starting
+            if (!microphonePermissionGranted)
+            {
+                await RequestMicrophonePermissionAsync();
+                if (!microphonePermissionGranted)
+                {
+                    return; // Don't start recording if permission still not granted
+                }
+            }
+
+            try
+            {
+                if (isPaused)
+                {
+                    // Resume from pause - keep current timer value
+                    ResumeTimer();
+                }
+                else
+                {
+                    await WebSocketService.ConnectAsync();
+                    // Start new recording
+                    StartTimer();
+                }
+
+                isPlaying = true;
+                isPaused = false;
+            }
+            catch (Exception)
+            {
+                ShowStatusMessage("Fel i program, kontakta support.", "error");
+            }
+        }
+        else
+        {
+            // Pause recording
+            isPlaying = false;
+            isPaused = true;
+            StopTimer();
+        }
+    }
+
+    private async Task StopAndSaveRecording()
+    {
+        if (!isPlaying && !isPaused)
+        {
+            ShowStatusMessage("Fel i program, kontakta support.", "error");
+            return;
+        }
+
+        try
+        {
+            isSaving = true;
+            isPlaying = false;
+            isPaused = false;
+
+            await WebSocketService.CloseAsync();
+
+            StopTimer();
+            ResetTimer();
+
+            conversationName = "";
+            ShowStatusMessage("Inspelning Sparad", "success");
+        }
+        catch (Exception)
+        {
+            ShowStatusMessage("Fel i program, kontakta support.", "error");
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void StartTimer()
+    {
+        timer = 0;
+
+        // Initialize timer if not already created
+        if (recordingTimer == null)
+        {
+            recordingTimer = new System.Timers.Timer(1000); // 1 second intervals
+            recordingTimer.Elapsed += OnTimerElapsed;
+            recordingTimer.AutoReset = true;
+        }
+
+        // Start the timer
+        recordingTimer.Start();
+
+        // Update display immediately
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            StateHasChanged();
+        });
+    }
+
+    private void ResumeTimer()
+    {
+        // Initialize timer if not already created
+        if (recordingTimer == null)
+        {
+            recordingTimer = new System.Timers.Timer(1000); // 1 second intervals
+            recordingTimer.Elapsed += OnTimerElapsed;
+            recordingTimer.AutoReset = true;
+        }
+
+        // Start the timer without resetting the value
+        recordingTimer.Start();
+
+        // Update display immediately
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            StateHasChanged();
+        });
+    }
+
+    private void StopTimer()
+    {
+        if (recordingTimer != null)
+        {
+            recordingTimer.Stop();
+        }
+    }
+
+    private void ResetTimer()
+    {
+        timer = 0;
+    }
+
+    private void OnTimerElapsed(object? sender, System.Timers.ElapsedEventArgs e)
+    {
+        timer++;
+
+        // Update UI on the main thread for MAUI
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            StateHasChanged();
+        });
+    }
+
+
+    private void ShowStatusMessage(string message, string type)
+    {
+        statusMessage = message;
+        statusType = type;
+
+        // Reset timer when success message slides in
+        if (type == "success")
+        {
+            timer = 0;
+        }
+
+        // Auto-hide after 8 seconds
+        Task.Delay(8000).ContinueWith(_ =>
+        {
+            // Start slide-out animation
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                statusType = $"{type} slide-out";
+                StateHasChanged();
+            });
+
+            // Clear message after animation
+            Task.Delay(300).ContinueWith(__ =>
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    statusMessage = "";
+                    statusType = "";
+                    StateHasChanged();
+                });
+            });
+        });
+    }
+
+
+    private async Task RequestMicrophonePermissionAsync()
+    {
+        try
+        {
+            var status = await Permissions.CheckStatusAsync<Permissions.Microphone>();
+            if (status != PermissionStatus.Granted)
+            {
+                status = await Permissions.RequestAsync<Permissions.Microphone>();
+            }
+
+            microphonePermissionGranted = status == PermissionStatus.Granted;
+
+            if (!microphonePermissionGranted)
+            {
+                ShowStatusMessage("Fel i program, kontakta support.", "error");
+            }
+            else
+            {
+
+            }
+        }
+        catch (Exception)
+        {
+            ShowStatusMessage("Fel i program, kontakta support.", "error");
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            WriteStartupTrace("RecordingHome.OnInitializedAsync start");
+
+            // Request microphone permission when the page loads
+            await RequestMicrophonePermissionAsync();
+
+            LoadMicrophones();
+
+            WriteStartupTrace("RecordingHome.OnInitializedAsync done");
+        }
+        catch (Exception ex)
+        {
+            WriteStartupTrace("RecordingHome.OnInitializedAsync exception: " + ex);
+            Log.Error(ex, "RecordingHome OnInitializedAsync failed");
+        }
+    }
+
+    private static void WriteStartupTrace(string message)
+    {
+        try
+        {
+            var path = Path.Combine(Path.GetTempPath(), "voizy-startup.log");
+            File.AppendAllText(path, $"{DateTime.Now:O} {message}{Environment.NewLine}");
+        }
+        catch
+        {
+            // Ignore failures to keep startup resilient
+        }
+    }
+
+    public void Dispose()
+    {
+        // Note: Async cleanup is handled in the recording completion flow
+        // This Dispose is called when the component is being destroyed
+        if (recordingTimer != null)
+        {
+            recordingTimer.Stop();
+            recordingTimer.Dispose();
+            recordingTimer = null;
+        }
+
+    }
+
+    private void LoadMicrophones()
+    {
+        try
+        {
+            availableMicrophones = MicrophoneService.GetAvailableMicrophones();
+
+            if (availableMicrophones.Any() && string.IsNullOrEmpty(selectedMicrophoneId))
+            {
+                selectedMicrophoneId = availableMicrophones.First().Id;
+            }
+        }
+        catch (Exception)
+        {
+        }
+    }
+}

@@ -1,0 +1,404 @@
+p {
+    color: #4e5065cc;                  /* Fallback: hex med alpha */
+    color: hsl(235 13% 35% / 0.8);     /* Modern HSL med alpha */
+    font-size: 1rem;
+    line-height: 1.375;
+    font-weight: 400;
+  }
+
+.page {
+    margin: 0 auto;
+    padding: 20px 18px;
+    max-width: 1100px;
+    width: 100%;
+    height: 100vh;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    background-color: #ffffff;
+    position: relative;
+    overflow: hidden;
+}
+
+/* ===== Call Name Section ===== */
+.container-call-name {
+    width: 600px;
+	position: fixed;
+	top: 70px;
+
+    padding: 0;
+}
+
+.call-name-wrapper {
+    width: 100%;
+}
+
+.call-name-input {
+    width: 100%;
+    padding: 12px 0;
+    font-size: 36px;
+    border: none;
+    outline: none;
+    background-color: transparent;
+    box-shadow: none;
+    box-sizing: border-box;
+    text-align: center;
+    color: #000000;
+    caret-color: #D4D4D4;
+    font-weight: 450;
+}
+
+.call-name-input::placeholder {
+    color: rgb(212, 212, 212);
+    opacity: 1;
+    font-weight: 600;
+}
+
+.call-name-divider {
+    height: 1px;
+    background-color: #f0f0f0;
+    margin-top: 10px;
+    width: 100%;
+    max-width: 800px;
+}
+
+/* ===== PausPlay Section ===== */
+.pausplay-wrapper {
+    width: 600px;
+    position: fixed;
+    top: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.pausplay-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 15px;
+    width: 100%;
+	position: fixed;
+}
+
+.pausplay-title {
+    font-size: 24px;
+    font-weight: bold;
+    color: #000000;
+    margin: 0 0 0 0;
+}
+
+/*.pausplay-subtitle {
+    font-size: 15px;
+    color: #666666;
+    margin: 0 0 20px 0;
+}*/
+
+/* ===== Play/Pause Button ===== */
+.play-pause-btn {
+    width: 4rem;
+    height: 4rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background-color: rgba(0, 0, 0, 0.3);
+    border: none;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+    margin-bottom: 10px;
+}
+
+.play-pause-btn:hover:not(:disabled) {
+    background-color: rgba(0, 0, 0, 0.6);
+}
+
+.play-pause-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.play-icon,
+.pause-icon {
+    width: 18px;
+    height: 18px;
+}
+
+/* ===== Timer Display ===== */
+.timer-display {
+    font-size: 24px;
+    font-weight: bold;
+    color: #000000;
+    margin-bottom: 10px;
+}
+
+/* ===== Start Button ===== */
+.start-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    line-height: 1.2;
+    padding: 15px 40px;
+    border: 1px solid #007bff;
+    border-radius: 50px;
+    background-color: #007bff;
+    color: #ffffff;
+    cursor: pointer;
+    transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    user-select: none;
+    font-weight: normal;
+    min-width: 120px;
+}
+
+.start-button:hover {
+    background-color: #0056b3;
+    border-color: #0056b3;
+    box-shadow: 0 2px 4px rgba(0, 123, 255, 0.2);
+}
+
+.start-button:active {
+    transform: scale(0.95);
+}
+
+/* ===== Call Settings Bottom Bar ===== */
+.call-settings-bar {
+    border-radius: 1rem;
+    padding: 15px;
+    display: flex;
+    flex-direction: row;
+    gap: 25px;
+    flex-wrap: nowrap;
+    justify-content: center;
+    box-sizing: border-box;
+    border: 1px solid #e7e5e4;
+    width: fit-content;
+    position: fixed;
+    bottom: 20px;
+    /* Center within the content area (excluding sidebar) */
+
+    background-color: #ffffff;
+}
+
+/* ===== Microphone Display (static) ===== */
+
+
+
+
+/* ===== Template Select ===== */
+.template-select {
+    display: flex;
+    align-items: center;
+    background-color: #f8f9fa;
+    border-radius: 8px;
+    padding: 8px 12px;
+    border: 1px solid #e7e5e4;
+    font-size: 14px;
+    color: #495057;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-family: inherit;
+    min-width: 150px;
+}
+
+.template-select:hover {
+    background-color: #e9ecef;
+    border-color: #dee2e6;
+}
+
+.template-select:focus {
+    outline: none;
+    background-color: #e9ecef;
+    border-color: #dee2e6;
+}
+
+/* ===== Microphone Select ===== */
+.microphone-select {
+    display: flex;
+    align-items: center;
+    background-color: #f8f9fa;
+    border-radius: 8px;
+    padding: 8px 12px;
+    border: 1px solid #e7e5e4;
+    font-size: 14px;
+    color: #495057;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-family: inherit;
+    min-width: 200px;
+}
+
+.microphone-select:hover {
+    background-color: #e9ecef;
+    border-color: #dee2e6;
+}
+
+.microphone-select:focus {
+    outline: none;
+    background-color: #e9ecef;
+    border-color: #dee2e6;
+}
+
+
+/* ===== Action Buttons ===== */
+.action-button-group {
+    position: relative;
+    display: inline-flex;
+}
+
+.action-button-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    line-height: 1.2;
+    padding: 8px 12px;
+    border: 1px solid #007bff;
+    border-radius: 8px;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    border-right: none;
+    background-color: #007bff;
+    color: #ffffff;
+    transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    user-select: none;
+    font-weight: normal;
+    min-width: 180px;
+    white-space: nowrap;
+    cursor: pointer;
+    gap: 8px;
+}
+
+.action-button-primary:hover:not(:disabled) {
+    background-color: #0056b3;
+    border-color: #0056b3;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(0, 123, 255, 0.3);
+}
+
+.action-button-primary:disabled {
+    cursor: not-allowed;
+    opacity: 0.8;
+}
+
+.action-button-delete {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    border: 1px solid #dc3545;
+    border-radius: 0 8px 8px 0;
+    background-color: #dc3545;
+    color: #ffffff;
+    transition: all 0.2s ease;
+    cursor: pointer;
+    border-left: 1px solid #ffffff;
+}
+
+.action-button-delete:hover:not(:disabled) {
+    background-color: #c82333;
+    transform: translateY(-1px);
+}
+
+.action-button-delete:disabled {
+    cursor: not-allowed;
+    opacity: 0.8;
+}
+
+/* ===== Loading Spinner ===== */
+.loading-spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-top: 2px solid #ffffff;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    0% {
+        transform: rotate(0deg);
+    }
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+/* ===== Status Message ===== */
+.status-message {
+    position: fixed;
+    top: 80px;
+    right: 20px;
+    padding: 18px 24px;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 500;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+    z-index: 1000;
+    max-width: 320px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    animation: slideInFromRight 0.4s ease-out;
+    color: #ffffff;
+    background-color: #10b981;
+}
+
+.status-message.success {
+    background-color: #10b981;
+}
+
+.status-message.error {
+    background-color: #ef4444;
+}
+
+.status-message.slide-out {
+    animation: slideOutToRight 0.3s ease-in forwards;
+}
+
+@keyframes slideInFromRight {
+    from {
+        transform: translateX(100%);
+        opacity: 0;
+    }
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+@keyframes slideOutToRight {
+    from {
+        transform: translateX(0);
+        opacity: 1;
+    }
+    to {
+        transform: translateX(100%);
+        opacity: 0;
+    }
+}
+
+/* ===== Loading Spinner ===== */
+.loading-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-top: 2px solid #ffffff;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}

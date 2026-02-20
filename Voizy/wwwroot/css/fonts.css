@@ -1,0 +1,422 @@
+/* TWKLausanne Font Family - Complete weight range */
+
+/* Weight 50 - Hairline */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-50.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-50.woff') format('woff'),
+         url('../fonts/TWKLausanne-50.ttf') format('truetype');
+    font-weight: 50;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-50Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-50Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-50Italic.ttf') format('truetype');
+    font-weight: 50;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 100 - Thin */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-100.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-100.woff') format('woff'),
+         url('../fonts/TWKLausanne-100.ttf') format('truetype');
+    font-weight: 100;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-100Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-100Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-100Italic.ttf') format('truetype');
+    font-weight: 100;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 150 */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-150.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-150.woff') format('woff'),
+         url('../fonts/TWKLausanne-150.ttf') format('truetype');
+    font-weight: 150;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-150Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-150Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-150Italic.ttf') format('truetype');
+    font-weight: 150;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 200 - Extra Light */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-200.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-200.woff') format('woff'),
+         url('../fonts/TWKLausanne-200.ttf') format('truetype');
+    font-weight: 200;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-200Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-200Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-200Italic.ttf') format('truetype');
+    font-weight: 200;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 250 */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-250.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-250.woff') format('woff'),
+         url('../fonts/TWKLausanne-250.ttf') format('truetype');
+    font-weight: 250;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-250Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-250Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-250Italic.ttf') format('truetype');
+    font-weight: 250;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 300 - Light */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-300.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-300.woff') format('woff'),
+         url('../fonts/TWKLausanne-300.ttf') format('truetype');
+    font-weight: 300;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-300Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-300Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-300Italic.ttf') format('truetype');
+    font-weight: 300;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 350 */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-350.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-350.woff') format('woff'),
+         url('../fonts/TWKLausanne-350.ttf') format('truetype');
+    font-weight: 350;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-350Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-350Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-350Italic.ttf') format('truetype');
+    font-weight: 350;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 400 - Regular/Normal */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-400.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-400.woff') format('woff'),
+         url('../fonts/TWKLausanne-400.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-400Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-400Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-400Italic.ttf') format('truetype');
+    font-weight: 400;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 450 */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-450.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-450.woff') format('woff'),
+         url('../fonts/TWKLausanne-450.ttf') format('truetype');
+    font-weight: 450;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-450Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-450Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-450Italic.ttf') format('truetype');
+    font-weight: 450;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 500 - Medium */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-500.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-500.woff') format('woff'),
+         url('../fonts/TWKLausanne-500.ttf') format('truetype');
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-500Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-500Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-500Italic.ttf') format('truetype');
+    font-weight: 500;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 550 */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-550.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-550.woff') format('woff'),
+         url('../fonts/TWKLausanne-550.ttf') format('truetype');
+    font-weight: 550;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-550Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-550Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-550Italic.ttf') format('truetype');
+    font-weight: 550;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 600 - Semi Bold */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-600.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-600.woff') format('woff'),
+         url('../fonts/TWKLausanne-600.ttf') format('truetype');
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-600Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-600Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-600Italic.ttf') format('truetype');
+    font-weight: 600;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 650 */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-650.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-650.woff') format('woff'),
+         url('../fonts/TWKLausanne-650.ttf') format('truetype');
+    font-weight: 650;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-650Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-650Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-650Italic.ttf') format('truetype');
+    font-weight: 650;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 700 - Bold */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-700.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-700.woff') format('woff'),
+         url('../fonts/TWKLausanne-700.ttf') format('truetype');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-700Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-700Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-700Italic.ttf') format('truetype');
+    font-weight: 700;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 750 */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-750.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-750.woff') format('woff'),
+         url('../fonts/TWKLausanne-750.ttf') format('truetype');
+    font-weight: 750;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-750Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-750Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-750Italic.ttf') format('truetype');
+    font-weight: 750;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 800 - Extra Bold */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-800.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-800.woff') format('woff'),
+         url('../fonts/TWKLausanne-800.ttf') format('truetype');
+    font-weight: 800;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-800Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-800Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-800Italic.ttf') format('truetype');
+    font-weight: 800;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 850 */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-850.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-850.woff') format('woff'),
+         url('../fonts/TWKLausanne-850.ttf') format('truetype');
+    font-weight: 850;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-850Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-850Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-850Italic.ttf') format('truetype');
+    font-weight: 850;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 900 - Black */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-900.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-900.woff') format('woff'),
+         url('../fonts/TWKLausanne-900.ttf') format('truetype');
+    font-weight: 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-900Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-900Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-900Italic.ttf') format('truetype');
+    font-weight: 900;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 950 - Ultra Black */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-950.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-950.woff') format('woff'),
+         url('../fonts/TWKLausanne-950.ttf') format('truetype');
+    font-weight: 950;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-950Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-950Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-950Italic.ttf') format('truetype');
+    font-weight: 950;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* Weight 1000 - Maximum */
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-1000.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-1000.woff') format('woff'),
+         url('../fonts/TWKLausanne-1000.ttf') format('truetype');
+    font-weight: 1000;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'TWK Lausanne';
+    src: url('../fonts/TWKLausanne-1000Italic.woff2') format('woff2'),
+         url('../fonts/TWKLausanne-1000Italic.woff') format('woff'),
+         url('../fonts/TWKLausanne-1000Italic.ttf') format('truetype');
+    font-weight: 1000;
+    font-style: italic;
+    font-display: swap;
+}
+

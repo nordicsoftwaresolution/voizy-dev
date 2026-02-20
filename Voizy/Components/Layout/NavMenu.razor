@@ -1,0 +1,116 @@
+@inject maui_blazor_template.Services.Authentication Auth
+@inject NavigationManager Navigation
+@inject maui_blazor_template.Services.ProfileData Profile
+
+@implements IDisposable
+
+<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="">Voizy</a>
+    </div>
+</div>
+
+<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+
+<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+    <nav class="flex-column">
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="recording-home">
+                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Hem
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="@RecordingsNavClass" href="/saved-recordings" Match="NavLinkMatch.Prefix">
+                <span class="bi bi-phone-nav-menu" aria-hidden="true"></span> Telefonbesök
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="@PatientVisitsNavClass" href="/saved-patient-visits" Match="NavLinkMatch.Prefix">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Patientbesök
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="@MeetingsNavClass" href="/saved-meetings" Match="NavLinkMatch.Prefix">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon" aria-hidden="true"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></svg> Mötesanteckningar
+            </NavLink>
+        </div>
+        @if (maui_blazor_template.Services.Settings.IsDictionaryFeatureEnabled)
+        {
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="dictionary-home">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon" aria-hidden="true"><path d="M8.8 20v-4.1l1.9.2a2.3 2.3 0 0 0 2.164-2.1V8.3A5.37 5.37 0 0 0 2 8.25c0 2.8.656 3.054 1 4.55a5.77 5.77 0 0 1 .029 2.758L2 20"/><path d="M19.8 17.8a7.5 7.5 0 0 0 .003-10.603"/><path d="M17 15a3.5 3.5 0 0 0-.025-4.975"/></svg> Diktering
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="dictionary">
+                    <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Ordbok
+                </NavLink>
+            </div>
+        }
+    </nav>
+
+    <!-- Logout button at the bottom of sidebar -->
+    <div class="logout-section">
+        <div class="user-profile">
+            <svg class="user-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="presentation" aria-hidden="true">
+                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+            </svg>
+            <span class="user-name">@UserDisplayName</span>
+            <button class="logout-icon-btn" @onclick="HandleLogout" aria-label="Logga ut">
+                <svg class="logout-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="presentation" aria-hidden="true">
+                    <path d="m16 17 5-5-5-5" />
+                    <path d="M21 12H9" />
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                </svg>
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private bool IsRecordingsPageActive => Navigation.Uri.Contains("saved-recordings");
+    private bool IsPatientVisitsPageActive => Navigation.Uri.Contains("saved-patient-visits");
+    private bool IsMeetingsPageActive => Navigation.Uri.Contains("saved-meetings");
+
+    private string RecordingsNavClass => $"nav-link {(IsRecordingsPageActive ? "active" : "")}".Trim();
+    private string PatientVisitsNavClass => $"nav-link {(IsPatientVisitsPageActive ? "active" : "")}".Trim();
+    private string MeetingsNavClass => $"nav-link {(IsMeetingsPageActive ? "active" : "")}".Trim();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        await Profile.LoadProfileDataAsync();
+        StateHasChanged();
+    }
+
+    private async void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        // Reload profile data if it's not loaded yet
+        if (string.IsNullOrEmpty(Profile.GetUserName()))
+        {
+            await Profile.LoadProfileDataAsync();
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+
+    private async Task HandleLogout()
+    {
+        await Auth.SignOutAsync();
+        Navigation.NavigateTo("/");
+    }
+
+    private string UserDisplayName
+    {
+        get
+        {
+            var name = Profile.GetUserName();
+            return string.IsNullOrEmpty(name) ? "Vilhelm Pettersson" : name!;
+        }
+    }
+}
