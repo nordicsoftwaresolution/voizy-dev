@@ -5,7 +5,6 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 import json
 
 from audio import create_system_audio_writer
-from ffmpeg_system_audio import start_system_ogg_encoder
 from log_service import get_logger
 
 router = APIRouter()
@@ -18,28 +17,49 @@ async def ws_recording(websocket: WebSocket) -> None:
     logger.info("WebSocket recording connected")
     session_meta = await websocket.receive_text()
     logger.info("WebSocket session meta: %s", session_meta)
+    logger.info("WebSocket waiting for format meta")
     try:
         session_id = json.loads(session_meta).get("SessionId", "unknown")
     except Exception:
         session_id = "unknown"
     writer = create_system_audio_writer(session_id)
     format_meta = await websocket.receive_text()
+    logger.info("WebSocket format meta: %s", format_meta)
     writer.write_format(format_meta)
-    encoder = start_system_ogg_encoder(format_meta, writer.pcm_path)
-
+    metadata_text = None
+    expected_bytes = 0
     try:
         while True:
             message = await websocket.receive()
-            payload = message.get("bytes")
-            if payload and len(payload) > 9:
-                stream_id = payload[0]
+            msg_type = message.get("type")
+
+            if msg_type == "websocket.disconnect":
+                break
+
+            if "text" in message:
+                metadata_text = message["text"]
+                parsed = json.loads(metadata_text)
+                stream_id = parsed.get("StreamId") or parsed.get("stream_id")
                 if stream_id != 1:
+                    metadata_text = None
                     continue
-                timestamp_ms = int.from_bytes(payload[1:9], byteorder="little", signed=True)
-                writer.write_header(stream_id, timestamp_ms, len(payload) - 9)
-                pcm_chunk = payload[9:]
-                writer.write_pcm(pcm_chunk)
-                encoder.write(pcm_chunk)
+
+                expected_bytes = int(parsed.get("Bytes") or parsed.get("bytes") or 0)
+                continue
+
+            if "bytes" in message and metadata_text:
+                chunk = message["bytes"]
+                if expected_bytes and len(chunk) != expected_bytes:
+                    logger.warning(
+                        "Chunk size mismatch client metadata=%s actual=%d",
+                        metadata_text,
+                        len(chunk),
+                    )
+
+                writer.write_chunk_metadata(metadata_text)
+                writer.write_pcm(chunk)
+                metadata_text = None
+                expected_bytes = 0
     except WebSocketDisconnect:
         logger.info("WebSocket recording closed (client)")
         return
@@ -52,12 +72,8 @@ async def ws_recording(websocket: WebSocket) -> None:
         logger.error("WebSocket recording error", exc_info=exc)
     finally:
         try:
+            logger.info("WebSocket closing: flushing writer")
             writer.close()
-            encoder.close()
-            if encoder.process.returncode != 0 and encoder.process.stderr:
-                error_output = encoder.process.stderr.read().decode("utf-8", errors="ignore")
-                if error_output.strip():
-                    logger.error("FFmpeg failed: %s", error_output)
             if websocket.client_state.name == "CONNECTED":
                 await websocket.close()
                 logger.info("WebSocket recording closed")

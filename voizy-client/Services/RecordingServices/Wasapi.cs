@@ -4,34 +4,55 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 using NAudio.Wave;
 using Serilog;
-using System.Buffers.Binary;
 using System.Text.Json;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using NAudio.CoreAudioApi;
 
 namespace maui_blazor_template.Services.RecordingServices;
 
 public sealed class SystemAudioCapture
 {
-    private WasapiLoopbackCapture? _capture;
-    private Channel<byte[]>? _channel;
+    private MMDeviceEnumerator? _deviceEnumerator;
+    private MMDevice? _device;
+    private AudioClient? _audioClient;
+    private AudioCaptureClient? _captureClient;
+    private AudioClient? _renderClient;
+    private AudioRenderClient? _renderAudio;
+    private Thread? _renderThread;
+    private EventWaitHandle? _captureEvent;
+    private Thread? _captureThread;
+    private Channel<ChunkMessage>? _channel;
     private Task? _sendTask;
     private CancellationTokenSource? _cts;
     private WebSocketService? _webSocketService;
     private long _startTimestamp;
     private double _timestampFactor;
     private bool _formatSent;
-    private readonly List<byte[]> _bufferedChunks = new();
+    private WaveFormat? _waveFormat;
+    private readonly List<ChunkMessage> _bufferedChunks = new();
+    private static readonly Guid IeeeFloatSubFormat = new("00000003-0000-0010-8000-00AA00389B71");
+    private sealed record ChunkMessage(byte[] Payload, string Metadata);
+    private sealed record ChunkMetadata(
+        int StreamId,
+        long TimestampMs,
+        int Bytes,
+        long Frames,
+        int SampleRate,
+        int BitsPerSample,
+        int Channels,
+        string Encoding);
 
     public Task StartAsync(WebSocketService webSocketService)
     {
-        if (_capture != null)
+        if (_audioClient != null)
         {
             return Task.CompletedTask;
         }
 
         _webSocketService = webSocketService;
         _cts = new CancellationTokenSource();
-        _channel = Channel.CreateUnbounded<byte[]>();
+        _channel = Channel.CreateUnbounded<ChunkMessage>();
         _startTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
         _timestampFactor = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         _formatSent = false;
@@ -44,7 +65,8 @@ public sealed class SystemAudioCapture
                 {
                     if (_webSocketService?.IsOpen == true)
                     {
-                        await _webSocketService.SendBinaryAsync(chunk, _cts.Token);
+                        await _webSocketService.SendTextAsync(chunk.Metadata, _cts.Token);
+                        await _webSocketService.SendBinaryAsync(chunk.Payload, _cts.Token);
                     }
                 }
             }
@@ -58,35 +80,69 @@ public sealed class SystemAudioCapture
             }
         }, _cts.Token);
 
-        _capture = new WasapiLoopbackCapture();
-        var format = _capture.WaveFormat;
+        _deviceEnumerator = new MMDeviceEnumerator();
+        _device = _deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+        _audioClient = _device.AudioClient;
+        _waveFormat = _audioClient.MixFormat;
+        var format = _waveFormat;
+        var encoding = format.Encoding.ToString();
+        if (format is WaveFormatExtensible ext)
+        {
+            if (ext.SubFormat == IeeeFloatSubFormat)
+            {
+                encoding = "IeeeFloat";
+            }
+            else
+            {
+                encoding = ext.SubFormat.ToString();
+            }
+        }
+
         var formatJson = JsonSerializer.Serialize(new
         {
             stream = "system",
             sample_rate = format.SampleRate,
             bits_per_sample = format.BitsPerSample,
             channels = format.Channels,
-            encoding = format.Encoding.ToString()
+            encoding = encoding
         });
         Log.Information("System audio format: {FormatJson}", formatJson);
         _ = SendFormatAsync(formatJson);
-        _capture.DataAvailable += OnDataAvailable;
-        _capture.RecordingStopped += OnRecordingStopped;
-        _capture.StartRecording();
+        _audioClient.Initialize(
+            AudioClientShareMode.Shared,
+            AudioClientStreamFlags.Loopback | AudioClientStreamFlags.EventCallback,
+            10000000,
+            0,
+            _waveFormat,
+            Guid.Empty);
+
+        InitializeSilenceRenderer();
+
+        _captureEvent = new EventWaitHandle(false, EventResetMode.AutoReset);
+        _audioClient.SetEventHandle(_captureEvent.SafeWaitHandle.DangerousGetHandle());
+        _captureClient = _audioClient.AudioCaptureClient;
+        _audioClient.Start();
+
+        _captureThread = new Thread(CaptureLoop)
+        {
+            IsBackground = true,
+            Name = "SystemAudioCaptureLoop"
+        };
+        _captureThread.Start();
 
         return Task.CompletedTask;
     }
 
     public async Task StopAsync()
     {
-        if (_capture == null)
+        if (_audioClient == null)
         {
             return;
         }
 
         try
         {
-            _capture.StopRecording();
+            _audioClient.Stop();
         }
         catch (Exception ex)
         {
@@ -113,49 +169,206 @@ public sealed class SystemAudioCapture
         Cleanup();
     }
 
-    private void OnDataAvailable(object? sender, WaveInEventArgs e)
+    private void CaptureLoop()
     {
-        if (_channel == null || e.BytesRecorded <= 0)
+        if (_audioClient == null || _captureClient == null || _captureEvent == null)
         {
             return;
         }
 
-        var payload = new byte[e.BytesRecorded];
-        Buffer.BlockCopy(e.Buffer, 0, payload, 0, e.BytesRecorded);
+        var cancelHandle = _cts?.Token.WaitHandle;
+        WaitHandle[] waitHandles = cancelHandle == null
+            ? new[] { _captureEvent }
+            : new[] { _captureEvent, cancelHandle };
+        const int pollTimeoutMs = 10;
 
-        var framed = new byte[1 + 8 + payload.Length];
-        framed[0] = 1; // stream_id: 1 = system
-        var ticks = System.Diagnostics.Stopwatch.GetTimestamp() - _startTimestamp;
-        var timestampMs = (long)(ticks * _timestampFactor);
-        BinaryPrimitives.WriteInt64LittleEndian(framed.AsSpan(1, 8), timestampMs);
-        Buffer.BlockCopy(payload, 0, framed, 9, payload.Length);
-
-        if (_formatSent)
+        while (_cts != null && !_cts.IsCancellationRequested)
         {
-            _channel.Writer.TryWrite(framed);
-            return;
-        }
+            var signaled = WaitHandle.WaitAny(waitHandles, pollTimeoutMs);
+            if (cancelHandle != null && signaled == 1 || (_cts?.IsCancellationRequested ?? false))
+            {
+                break;
+            }
 
-        _bufferedChunks.Add(framed);
+            try
+            {
+                ProcessCaptureData();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "System audio capture loop failed");
+            }
+        }
     }
 
-    private void OnRecordingStopped(object? sender, StoppedEventArgs e)
+    private void ProcessCaptureData()
     {
-        if (e.Exception != null)
+        if (_captureClient == null || _waveFormat == null)
         {
-            Log.Error(e.Exception, "System audio capture stopped with error");
+            return;
+        }
+
+        while (true)
+        {
+            int packetSize = _captureClient.GetNextPacketSize();
+            if (packetSize == 0)
+            {
+                break;
+            }
+
+            IntPtr data = _captureClient.GetBuffer(
+                out int frames,
+                out AudioClientBufferFlags flags,
+                out long _,
+                out long _);
+
+            var byteCount = frames * _waveFormat.BlockAlign;
+            var payload = new byte[byteCount];
+
+            if ((flags & AudioClientBufferFlags.Silent) == AudioClientBufferFlags.Silent)
+            {
+                Array.Clear(payload, 0, payload.Length);
+            }
+            else
+            {
+                Marshal.Copy(data, payload, 0, payload.Length);
+            }
+
+            _captureClient.ReleaseBuffer(frames);
+
+            var ticks = System.Diagnostics.Stopwatch.GetTimestamp() - _startTimestamp;
+            var timestampMs = (long)(ticks * _timestampFactor);
+            var metadata = JsonSerializer.Serialize(new ChunkMetadata(
+                StreamId: 1,
+                TimestampMs: timestampMs,
+                Bytes: payload.Length,
+                Frames: frames,
+                SampleRate: _waveFormat.SampleRate,
+                BitsPerSample: _waveFormat.BitsPerSample,
+                Channels: _waveFormat.Channels,
+                Encoding: _waveFormat.Encoding.ToString()));
+
+            Log.Information(
+                "System audio chunk: bytes={Bytes} frames={Frames} timestamp_ms={TimestampMs} flags={Flags}",
+                payload.Length,
+                frames,
+                timestampMs,
+                flags);
+
+            if (_formatSent)
+            {
+                EnqueueChunk(payload, metadata);
+                continue;
+            }
+
+            _bufferedChunks.Add(new ChunkMessage(payload, metadata));
+        }
+    }
+
+    private void InitializeSilenceRenderer()
+    {
+        if (_device == null || _waveFormat == null)
+        {
+            return;
+        }
+
+        try
+        {
+            _renderClient = _device.AudioClient;
+            _renderClient.Initialize(
+                AudioClientShareMode.Shared,
+                AudioClientStreamFlags.None,
+                10000000,
+                0,
+                _waveFormat,
+                Guid.Empty);
+            _renderAudio = _renderClient.AudioRenderClient;
+            _renderClient.Start();
+
+            _renderThread = new Thread(RenderSilenceLoop)
+            {
+                IsBackground = true,
+                Name = "SystemAudioSilenceRenderLoop"
+            };
+            _renderThread.Start();
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Failed to initialize silence renderer");
+        }
+    }
+
+    private void RenderSilenceLoop()
+    {
+        if (_renderClient == null || _renderAudio == null || _waveFormat == null)
+        {
+            return;
+        }
+
+        const int renderPollMs = 10;
+        while (_cts != null && !_cts.IsCancellationRequested)
+        {
+            try
+            {
+                var padding = _renderClient.CurrentPadding;
+                var bufferFrames = _renderClient.BufferSize;
+                var framesAvailable = bufferFrames - padding;
+                if (framesAvailable > 0)
+                {
+                    var renderBuffer = _renderAudio.GetBuffer(framesAvailable);
+                    var bytes = framesAvailable * _waveFormat.BlockAlign;
+                    var zeroBytes = new byte[bytes];
+                    Marshal.Copy(zeroBytes, 0, renderBuffer, bytes);
+                    _renderAudio.ReleaseBuffer(framesAvailable, AudioClientBufferFlags.None);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Silence render loop failed");
+            }
+
+            Thread.Sleep(renderPollMs);
         }
     }
 
     private void Cleanup()
     {
-        if (_capture != null)
+        _captureThread?.Join(TimeSpan.FromSeconds(2));
+        _captureThread = null;
+
+        _renderThread?.Join(TimeSpan.FromSeconds(2));
+        _renderThread = null;
+
+        _captureEvent?.Dispose();
+        _captureEvent = null;
+
+        _captureClient = null;
+
+        if (_renderClient != null)
         {
-            _capture.DataAvailable -= OnDataAvailable;
-            _capture.RecordingStopped -= OnRecordingStopped;
-            _capture.Dispose();
-            _capture = null;
+            try
+            {
+                _renderClient.Stop();
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Failed to stop silence renderer");
+            }
         }
+
+        _renderAudio = null;
+
+        _renderClient?.Dispose();
+        _renderClient = null;
+
+        _audioClient?.Dispose();
+        _audioClient = null;
+
+        _device?.Dispose();
+        _device = null;
+
+        _deviceEnumerator?.Dispose();
+        _deviceEnumerator = null;
 
         _cts?.Cancel();
         _cts?.Dispose();
@@ -164,6 +377,7 @@ public sealed class SystemAudioCapture
         _sendTask = null;
         _webSocketService = null;
         _bufferedChunks.Clear();
+        _waveFormat = null;
     }
 
     private async Task SendFormatAsync(string formatJson)
@@ -195,4 +409,11 @@ public sealed class SystemAudioCapture
             Log.Error(ex, "Failed to send system audio format");
         }
     }
+
+    private void EnqueueChunk(byte[] payload, string metadata)
+    {
+        var chunk = new ChunkMessage(payload, metadata);
+        _channel?.Writer.TryWrite(chunk);
+    }
+
 }

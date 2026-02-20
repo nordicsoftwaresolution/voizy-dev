@@ -250,8 +250,11 @@
             isPlaying = false;
             isPaused = false;
 
+           
             await SystemAudioCapture.StopAsync();
+    
             await WebSocketService.CloseAsync();
+         
 
             StopTimer();
             ResetTimer();

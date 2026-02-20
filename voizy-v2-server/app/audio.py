@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-import json
 
 TMP_DIR = Path(__file__).resolve().parent / "tmp"
 
@@ -18,13 +17,8 @@ class SystemAudioWriter:
     def write_pcm(self, data: bytes) -> None:
         self._pcm_handle.write(data)
 
-    def write_header(self, stream_id: int, timestamp_ms: int, byte_count: int) -> None:
-        payload = {
-            "stream_id": stream_id,
-            "timestamp_ms": timestamp_ms,
-            "bytes": byte_count,
-        }
-        self._json_handle.write(json.dumps(payload) + "\n")
+    def write_chunk_metadata(self, metadata: str) -> None:
+        self._json_handle.write(metadata + "\n")
 
     def write_format(self, payload: str) -> None:
         self._json_handle.write(payload + "\n")

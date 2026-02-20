@@ -2,6 +2,7 @@
 
 using System.Net.WebSockets;
 using System.Text;
+using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -35,7 +36,7 @@ public class WebSocketService : IAsyncDisposable
             _socket?.Dispose();
             _socket = new ClientWebSocket();
             await _socket.ConnectAsync(ServerUri, CancellationToken.None);
-            Log.Information("WebSocket connected: {Uri}", ServerUri);
+            Log.Information("-------------------------------->WebSocket connected: {Uri}<--------------------------------", ServerUri);
 
             var sessionMeta = new SessionMeta(
                 Type: "session_meta",
@@ -71,12 +72,23 @@ public class WebSocketService : IAsyncDisposable
 
             if (_socket.State == WebSocketState.Open || _socket.State == WebSocketState.CloseReceived)
             {
-                await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Client stop", CancellationToken.None);
+                try
+                {
+                    await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Client stop", CancellationToken.None);
+                }
+                catch (WebSocketException ex)
+                {
+                    Log.Information(ex, "WebSocket closed by remote");
+                }
+                catch (IOException ex)
+                {
+                    Log.Information(ex, "WebSocket closed by remote");
+                }
             }
 
             _socket.Dispose();
             _socket = null;
-            Log.Information("WebSocket closed");
+            Log.Information("-------------------------------->WebSocket closed<--------------------------------");
         }
         catch (Exception ex)
         {
