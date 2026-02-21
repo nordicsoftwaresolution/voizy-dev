@@ -1,4 +1,4 @@
-// File handles WebSocket connection, session meta and routes to service wasapi.cs
+// This file handles WebSocket connection, session metadata and routes to service wasapi.cs
 
 using System.Net.WebSockets;
 using System.Text;
@@ -74,6 +74,7 @@ public class WebSocketService : IAsyncDisposable
             {
                 try
                 {
+                    Log.Information("Client Close Frame Sent");
                     await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Client stop", CancellationToken.None);
                 }
                 catch (WebSocketException ex)
@@ -113,6 +114,31 @@ public class WebSocketService : IAsyncDisposable
         await _socket.SendAsync(payload, WebSocketMessageType.Binary, true, cancellationToken);
     }
 
+    public async Task SendFramedChunkAsync(string metadataJson, byte[] payload, CancellationToken cancellationToken = default)
+    {
+        if (_socket == null || _socket.State != WebSocketState.Open)
+        {
+            return;
+        }
+
+        var metadataBytes = Encoding.UTF8.GetBytes(metadataJson);
+        var headerSize = 12;
+        var totalLength = headerSize + metadataBytes.Length + payload.Length;
+        var frame = new byte[totalLength];
+
+        // Header: [0..3] magic "VZ01", [4..7] metadata length, [8..11] payload length
+        frame[0] = (byte)'V';
+        frame[1] = (byte)'Z';
+        frame[2] = (byte)'0';
+        frame[3] = (byte)'1';
+        Buffer.BlockCopy(BitConverter.GetBytes(metadataBytes.Length), 0, frame, 4, 4);
+        Buffer.BlockCopy(BitConverter.GetBytes(payload.Length), 0, frame, 8, 4);
+        Buffer.BlockCopy(metadataBytes, 0, frame, headerSize, metadataBytes.Length);
+        Buffer.BlockCopy(payload, 0, frame, headerSize + metadataBytes.Length, payload.Length);
+
+        await _socket.SendAsync(frame, WebSocketMessageType.Binary, true, cancellationToken);
+    }
+
     public async Task SendTextAsync(string payload, CancellationToken cancellationToken = default)
     {
         if (_socket == null || _socket.State != WebSocketState.Open)
@@ -122,6 +148,58 @@ public class WebSocketService : IAsyncDisposable
 
         var bytes = Encoding.UTF8.GetBytes(payload);
         await _socket.SendAsync(bytes, WebSocketMessageType.Text, true, cancellationToken);
+    }
+
+    public async Task SendEndRecordingCommandAsync(CancellationToken cancellationToken = default)
+    {
+        var command = JsonSerializer.Serialize(new
+        {
+            type = "end_recording"
+        });
+
+        Log.Information("Klient skickar stoppsignal till servern: {Command}", command);
+        await SendTextAsync(command, cancellationToken);
+    }
+
+    public async Task WaitForServerCloseAsync(CancellationToken cancellationToken = default)
+    {
+        if (_socket == null)
+        {
+            return;
+        }
+
+        var buffer = new byte[128];
+        var segment = new ArraySegment<byte>(buffer);
+        try
+        {
+            while ((_socket.State == WebSocketState.Open || _socket.State == WebSocketState.CloseReceived) &&
+                   !cancellationToken.IsCancellationRequested)
+            {
+                var result = await _socket.ReceiveAsync(segment, cancellationToken);
+                if (result.MessageType == WebSocketMessageType.Close)
+                {
+                    Log.Information(
+                        "Server Close Frame Received: {Status} {Description}",
+                        result.CloseStatus,
+                        result.CloseStatusDescription);
+
+                    await CloseAsync();
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            Log.Information("Väntan på serverns close-frame avbröts");
+        }
+        catch (WebSocketException ex)
+        {
+            Log.Error(ex, "Fel vid väntan på serverts close-frame");
+        }
+        catch (IOException ex)
+        {
+            Log.Error(ex, "IO-fel vid väntan på serverns close-frame");
+        }
     }
 
     public async ValueTask DisposeAsync()

@@ -10,6 +10,7 @@
 @inject MicrophoneService MicrophoneService
 @inject WebSocketService WebSocketService
 @inject SystemAudioCapture SystemAudioCapture
+@inject MicAudioCapture MicAudioCapture
 
 @implements IDisposable
 
@@ -213,7 +214,10 @@
                 else
                 {
                     await WebSocketService.ConnectAsync();
-                    await SystemAudioCapture.StartAsync(WebSocketService);
+                    var startTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+                    await Task.WhenAll(
+                        SystemAudioCapture.StartAsync(WebSocketService, startTimestamp),
+                        MicAudioCapture.StartAsync(WebSocketService, startTimestamp, selectedMicrophoneId));
                     // Start new recording
                     StartTimer();
                 }
@@ -231,13 +235,16 @@
             // Pause recording
             isPlaying = false;
             isPaused = true;
-            await SystemAudioCapture.StopAsync();
+            await Task.WhenAll(
+                SystemAudioCapture.StopAsync(),
+                MicAudioCapture.StopAsync());
             StopTimer();
         }
     }
 
     private async Task StopAndSaveRecording()
     {
+        Log.Information("Avsluta och spara inspelning klickad");
         if (!isPlaying && !isPaused)
         {
             ShowStatusMessage("Fel i program, kontakta support.", "error");
@@ -249,12 +256,19 @@
             isSaving = true;
             isPlaying = false;
             isPaused = false;
+            StopTimer();
+            await MainThread.InvokeOnMainThreadAsync(StateHasChanged);
+            await Task.Yield();
 
-           
-            await SystemAudioCapture.StopAsync();
-    
-            await WebSocketService.CloseAsync();
-         
+            Log.Information("StopAndSave: StopAsync start");
+            await Task.WhenAll(
+                Task.Run(() => SystemAudioCapture.StopAsync(sendEndRecording: false)),
+                Task.Run(MicAudioCapture.StopAsync));
+            await WebSocketService.SendEndRecordingCommandAsync();
+            Log.Information("StopAndSave: StopAsync klar");
+
+            Log.Information("Väntar på att servern skickar sin close-frame");
+            await WebSocketService.WaitForServerCloseAsync();
 
             StopTimer();
             ResetTimer();

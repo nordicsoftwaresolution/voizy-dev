@@ -3,22 +3,24 @@ docker ps
 docker compose exec app python azure-di.py
 docker compose exec app bash
 docker compose exec nginx bash
-docker compose up -d --build 
+docker compose up -d --build
+docker compose restart nginx
 docker compose logs -f
 
 #Loggar 
 docker compose logs -f
 docker compose logs -f app
 docker compose logs -f nginx
-docker logs a7bda5c99ad6  --tail 100 #app container
-docker logs 19ae83946da1 --tail 100 #nginx container
-docker compose exec app sh -c "tail -f /app/tmp/log_20_02_2026.log"
-
+docker logs a4f62f65de04  --tail 100 #app container
+docker logs 59d52f2f908d --tail 100 #nginx container
+tail -f log.log
+docker compose exec app sh -c "tail -f /app/tmp/log.log"
+find . -maxdepth 1 ! -name 'log.log' ! -name '.' -exec rm -f {} +
 
 systemctl status
 
 #Development
-docker compose exec app sh -lc 'tail -f /app/logs/log-$(date +%d-%m-%Y).txt'
+docker compose exec app sh -c "tail -f /app/tmp/log.log"
 
 #General server settings
 timedatectl status

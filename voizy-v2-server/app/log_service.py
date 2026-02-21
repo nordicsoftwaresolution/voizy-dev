@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 from pathlib import Path
 
 LOG_DIR = Path(__file__).resolve().parent / "tmp"
@@ -20,7 +19,7 @@ class PrefixExceptionFormatter(logging.Formatter):
 
 def get_logger(name: str = "voizy") -> logging.Logger:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
-    log_file = LOG_DIR / f"log_{datetime.now().strftime('%d_%m_%Y')}.log"
+    log_file = LOG_DIR / "log.log"
 
     logger = logging.getLogger(name)
     logger.setLevel(logging.INFO)
@@ -29,7 +28,7 @@ def get_logger(name: str = "voizy") -> logging.Logger:
     if not logger.handlers:
         handler = logging.FileHandler(log_file, encoding="utf-8")
         formatter = PrefixExceptionFormatter(
-            "%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+            "%(asctime)s | %(levelname)s | %(message)s",
             datefmt="%Y-%m-%d %H:%M:%S",
         )
         handler.setFormatter(formatter)

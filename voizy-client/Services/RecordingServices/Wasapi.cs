@@ -43,7 +43,7 @@ public sealed class SystemAudioCapture
         int Channels,
         string Encoding);
 
-    public Task StartAsync(WebSocketService webSocketService)
+    public Task StartAsync(WebSocketService webSocketService, long? startTimestampOverride = null)
     {
         if (_audioClient != null)
         {
@@ -53,7 +53,7 @@ public sealed class SystemAudioCapture
         _webSocketService = webSocketService;
         _cts = new CancellationTokenSource();
         _channel = Channel.CreateUnbounded<ChunkMessage>();
-        _startTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+        _startTimestamp = startTimestampOverride ?? System.Diagnostics.Stopwatch.GetTimestamp();
         _timestampFactor = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         _formatSent = false;
 
@@ -65,8 +65,7 @@ public sealed class SystemAudioCapture
                 {
                     if (_webSocketService?.IsOpen == true)
                     {
-                        await _webSocketService.SendTextAsync(chunk.Metadata, _cts.Token);
-                        await _webSocketService.SendBinaryAsync(chunk.Payload, _cts.Token);
+                        await _webSocketService.SendFramedChunkAsync(chunk.Metadata, chunk.Payload, _cts.Token);
                     }
                 }
             }
@@ -101,6 +100,7 @@ public sealed class SystemAudioCapture
         var formatJson = JsonSerializer.Serialize(new
         {
             stream = "system",
+            stream_id = 1,
             sample_rate = format.SampleRate,
             bits_per_sample = format.BitsPerSample,
             channels = format.Channels,
@@ -133,7 +133,7 @@ public sealed class SystemAudioCapture
         return Task.CompletedTask;
     }
 
-    public async Task StopAsync()
+    public async Task StopAsync(bool sendEndRecording = true)
     {
         if (_audioClient == null)
         {
@@ -142,6 +142,7 @@ public sealed class SystemAudioCapture
 
         try
         {
+            Log.Information("StopAsync: stoppar AudioClient");
             _audioClient.Stop();
         }
         catch (Exception ex)
@@ -151,6 +152,7 @@ public sealed class SystemAudioCapture
 
         if (_channel != null)
         {
+            Log.Information("StopAsync: markerar channel complete");
             _channel.Writer.TryComplete();
         }
 
@@ -158,7 +160,9 @@ public sealed class SystemAudioCapture
         {
             try
             {
+                Log.Information("StopAsync: väntar på send-loop att tömma buffert");
                 await _sendTask;
+                Log.Information("StopAsync: send-loop klar");
             }
             catch (Exception ex)
             {
@@ -166,7 +170,22 @@ public sealed class SystemAudioCapture
             }
         }
 
+        if (sendEndRecording && _webSocketService != null && _webSocketService.IsOpen)
+        {
+            try
+            {
+                Log.Information("StopAsync: skickar end_recording efter sista chunk");
+                await _webSocketService.SendEndRecordingCommandAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "StopAsync: kunde inte skicka end_recording");
+            }
+        }
+
+        Log.Information("StopAsync: cleanup start");
         Cleanup();
+        Log.Information("StopAsync: cleanup klar");
     }
 
     private void CaptureLoop()
@@ -248,13 +267,6 @@ public sealed class SystemAudioCapture
                 Channels: _waveFormat.Channels,
                 Encoding: _waveFormat.Encoding.ToString()));
 
-            Log.Information(
-                "System audio chunk: bytes={Bytes} frames={Frames} timestamp_ms={TimestampMs} flags={Flags}",
-                payload.Length,
-                frames,
-                timestampMs,
-                flags);
-
             if (_formatSent)
             {
                 EnqueueChunk(payload, metadata);
@@ -333,6 +345,8 @@ public sealed class SystemAudioCapture
 
     private void Cleanup()
     {
+        _cts?.Cancel();
+
         _captureThread?.Join(TimeSpan.FromSeconds(2));
         _captureThread = null;
 
@@ -370,7 +384,6 @@ public sealed class SystemAudioCapture
         _deviceEnumerator?.Dispose();
         _deviceEnumerator = null;
 
-        _cts?.Cancel();
         _cts?.Dispose();
         _cts = null;
         _channel = null;
