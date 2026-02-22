@@ -16,14 +16,16 @@ public class WebSocketService : IAsyncDisposable
     private static readonly Uri ServerUri = new("ws://46.62.232.48/ws/recording");
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly UserData _userData;
+    private readonly ProfileData _profileData;
     private ClientWebSocket? _socket;
 
-    public WebSocketService(UserData userData)
+    public WebSocketService(UserData userData, ProfileData profileData)
     {
         _userData = userData;
+        _profileData = profileData;
     }
 
-    public async Task ConnectAsync()
+    public async Task ConnectAsync(string? recordingTemplate = null, string? recordingName = null)
     {
         await _gate.WaitAsync();
         try
@@ -41,7 +43,11 @@ public class WebSocketService : IAsyncDisposable
             var sessionMeta = new SessionMeta(
                 Type: "session_meta",
                 SessionId: Guid.NewGuid().ToString("N"),
-                UserDeviceId: _userData.DeviceId ?? "unknown"
+                UserDeviceId: _userData.DeviceId ?? "unknown",
+                UserName: _profileData.GetUserName(),
+                UserUid: _profileData.GetUserUid(),
+                RecordingTemplate: recordingTemplate,
+                RecordingName: string.IsNullOrWhiteSpace(recordingName) ? "Namnge din inspelning" : recordingName
             );
 
             var payload = JsonSerializer.Serialize(sessionMeta);
@@ -207,5 +213,5 @@ public class WebSocketService : IAsyncDisposable
         await CloseAsync();
     }
 
-    private sealed record SessionMeta(string Type, string SessionId, string UserDeviceId);
+    private sealed record SessionMeta(string Type, string SessionId, string UserDeviceId, string? UserName, string? UserUid, string? RecordingTemplate, string RecordingName);
 }

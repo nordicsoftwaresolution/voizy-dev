@@ -213,7 +213,7 @@
                 }
                 else
                 {
-                    await WebSocketService.ConnectAsync();
+                    await WebSocketService.ConnectAsync(selectedTemplate, conversationName);
                     var startTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
                     await Task.WhenAll(
                         SystemAudioCapture.StartAsync(WebSocketService, startTimestamp),

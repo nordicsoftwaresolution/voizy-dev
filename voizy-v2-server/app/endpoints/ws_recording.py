@@ -4,7 +4,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from audio import create_mic_audio_writer, create_system_audio_writer
 from log_service import get_logger
-from recording_orchestration import RecordingSession, parse_session_id
+from recording_orchestration import RecordingSession, parse_session_id, parse_session_meta
 
 router = APIRouter()
 logger = get_logger("ws_recording")
@@ -19,10 +19,11 @@ async def ws_recording(websocket: WebSocket) -> None:
     logger.info("WebSocket session meta: %s", session_meta)
 
     session_id = parse_session_id(session_meta)
+    parsed_meta = parse_session_meta(session_meta)
     system_writer = create_system_audio_writer(session_id)
     mic_writer = create_mic_audio_writer(session_id)
 
-    session = RecordingSession(system_writer, mic_writer)
+    session = RecordingSession(system_writer, mic_writer, session_meta=parsed_meta)
 
     try:
         while True:

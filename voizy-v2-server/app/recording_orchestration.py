@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Dict, TYPE_CHECKING, Optional, Tuple
 
@@ -12,11 +13,30 @@ from ffmpeg_mic_sound import start_ffmpeg_stream as start_mic_stream
 from ffmpeg_system_sound import probe_wav as probe_system_wav
 from ffmpeg_mix import mix_wav, mix_wav_to_ogg, probe_wav as probe_mix_wav, probe_ogg as probe_mix_ogg
 from ffmpeg_system_sound import start_ffmpeg_stream as start_system_stream
+from database.audio_upload import upload_audio
+from database.insert import insert_recording
+from ai.groq_whisper import transcribe_audio
+from ai.open_ai_contact_cause import extract_contact_cause
+from ai.open_ai_plan import extract_plan
+from ai.open_ai_symptoms import extract_symptoms
 
 if TYPE_CHECKING:
     from audio import MicAudioWriter, SystemAudioWriter
 
 logger = get_logger("recording_orchestration")
+
+
+def _duration_to_mm_ss(duration: str | float | None) -> Optional[str]:
+    """Convert duration in seconds (string or float) to MM:SS format."""
+    if duration is None:
+        return None
+    try:
+        sec = float(duration)
+        m = int(sec) // 60
+        s = int(sec) % 60
+        return f"{m:02d}:{s:02d}"
+    except (ValueError, TypeError):
+        return None
 
 
 def parse_session_id(session_meta: str) -> str:
@@ -27,6 +47,25 @@ def parse_session_id(session_meta: str) -> str:
         return "unknown"
 
 
+def parse_session_meta(session_meta: str) -> dict:
+    """
+    Parse session_meta JSON once at connection start.
+    Returns dict with SessionId, UserDeviceId, UserName, etc. for use at insert time.
+    """
+    try:
+        data = json.loads(session_meta)
+        return {
+            "session_id": data.get("SessionId"),
+            "device_id": data.get("UserDeviceId"),
+            "user_name": data.get("UserName") or data.get("user_name"),
+            "user_uid": data.get("UserUid") or data.get("user_uid"),
+            "recording_template": data.get("RecordingTemplate") or data.get("recording_template"),
+            "recording_name": data.get("RecordingName") or data.get("recording_name") or "Namnge din inspelning",
+        }
+    except Exception:
+        return {"session_id": None, "device_id": None, "user_name": None, "user_uid": None, "recording_template": None, "recording_name": "Namnge din inspelning"}
+
+
 class RecordingSession:
     """Orchestrates protocol parsing, validation, and writing for a recording session."""
 
@@ -34,11 +73,13 @@ class RecordingSession:
         self,
         system_writer: "SystemAudioWriter",
         mic_writer: "MicAudioWriter",
+        session_meta: Optional[dict] = None,
     ) -> None:
         self._writers: Dict[int, object] = {
             1: system_writer,
             2: mic_writer,
         }
+        self._session_meta = session_meta or {}
         self._metadata_text: Optional[str] = None
         self._expected_bytes: int = 0
         self._pending_writer: Optional[object] = None
@@ -177,10 +218,50 @@ class RecordingSession:
         try:
             mix_wav(system_wav, mic_wav, mix_wav_path)
             mix_wav_to_ogg(mix_wav_path, mix_ogg_path)
+            signed_url = upload_audio(mix_ogg_path)
+            mix_probe = probe_mix_wav(mix_wav_path)
+            recording_length = _duration_to_mm_ss(mix_probe.get("duration"))
+            transcription = None
+            if signed_url:
+                transcription = transcribe_audio(signed_url)
+            if transcription:
+                with ThreadPoolExecutor(max_workers=3) as executor:
+                    futures = {
+                        executor.submit(extract_contact_cause, transcription): "contact_cause",
+                        executor.submit(extract_plan, transcription): "plan",
+                        executor.submit(extract_symptoms, transcription): "symptoms",
+                    }
+                    contact_cause = None
+                    patient_plan = None
+                    patient_symptoms = None
+                    for future in as_completed(futures):
+                        name = futures[future]
+                        try:
+                            result = future.result()
+                            if name == "contact_cause":
+                                contact_cause = result
+                            elif name == "plan":
+                                patient_plan = result
+                            else:
+                                patient_symptoms = result
+                        except Exception:
+                            logger.error("OpenAI extraction failed (%s)", name, exc_info=True)
+                    insert_recording(
+                        raw_transcription=transcription,
+                        contact_cause=contact_cause,
+                        patient_symptoms=patient_symptoms,
+                        patient_plan=patient_plan,
+                        device_id=self._session_meta.get("device_id"),
+                        call_handler=self._session_meta.get("user_name"),
+                        user_id=self._session_meta.get("user_uid"),
+                        recording_template=self._session_meta.get("recording_template"),
+                        recording_name=self._session_meta.get("recording_name"),
+                        recording_length=recording_length,
+                    )
             payload = {
                 "system": probe_system_wav(system_wav),
                 "mic": probe_mic_wav(mic_wav),
-                "mix": probe_mix_wav(mix_wav_path),
+                "mix": mix_probe,
                 "mix_ogg": probe_mix_ogg(mix_ogg_path),
             }
             final_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")

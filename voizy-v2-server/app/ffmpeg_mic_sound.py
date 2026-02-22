@@ -85,10 +85,15 @@ def probe_wav(wav_path: Path) -> Dict[str, Any]:
     streams = payload.get("streams") or []
     audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), {})
     fmt = payload.get("format") or {}
+    size_bytes = int(fmt.get("size") or 0)
+    duration_sec = float(fmt.get("duration") or 0)
+    size_mb = size_bytes / (1024 * 1024)
+    size_calculated_10_min = (size_mb * 600 / duration_sec) if duration_sec > 0 else 0.0
     return {
         "path": str(wav_path),
         "duration": fmt.get("duration"),
-        "size": fmt.get("size"),
+        "size_MB": f"{size_mb:.2f}",
+        "size_calculated_10_minutes_MB": f"{size_calculated_10_min:.2f}",
         "bit_rate": fmt.get("bit_rate"),
         "format_name": fmt.get("format_name"),
         "codec_name": audio_stream.get("codec_name"),
