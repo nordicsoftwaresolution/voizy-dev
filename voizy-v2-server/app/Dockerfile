@@ -14,4 +14,4 @@ RUN rm -rf /app/tmp/* && mkdir -p /app/tmp
 
 EXPOSE 8000
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--ws-ping-interval", "3600", "--ws-ping-timeout", "3600"]
